@@ -46,3 +46,32 @@ LOAD_LEVELS_HP = (0, 1, 2, 3)
 
 EXPECTED_RECORDINGS = 40
 EXPECTED_RPM_VALUES = 38
+
+# ==============================
+# Preprocessing Parameters
+# ==============================
+
+# Signal Selection
+SIGNAL_CHANNEL = "DE"
+
+# Sampling Rate
+TARGET_SAMPLING_RATE = 12000
+
+# Data Splitting
+RANDOM_SEED = 42
+
+SPLIT_COUNTS = {
+    "Normal": {"train": 2, "val": 1, "test": 1},
+    "Ball": {"train": 8, "val": 2, "test": 2},
+    "Inner_Race": {"train": 9, "val": 2, "test": 1},
+    "Outer_Race": {"train": 9, "val": 1, "test": 2}
+}
+
+# Normalization
+NORMALIZATION_METHOD = "zscore"
+NORMALIZATION_EPS = 1e-8
+
+# Filtering
+APPLY_FILTERING = False
+
+
