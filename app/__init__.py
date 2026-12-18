@@ -1,0 +1,1 @@
+"""NeuroSense Streamlit application package."""

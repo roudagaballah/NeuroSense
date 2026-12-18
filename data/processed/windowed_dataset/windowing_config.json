@@ -1,0 +1,19 @@
+{
+  "sampling_rate": 12000,
+  "window_size": 1024,
+  "overlap": 0.5,
+  "stride": 512,
+  "train_shape": [
+    6509,
+    1024
+  ],
+  "val_shape": [
+    1419,
+    1024
+  ],
+  "test_shape": [
+    1418,
+    1024
+  ],
+  "output_dir": "C:\\Users\\Rawda Fadel\\Music\\DL_pro\\NeuroSense\\data\\processed\\windowed_dataset"
+}

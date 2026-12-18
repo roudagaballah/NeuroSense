@@ -1,445 +1,251 @@
-import os
+"""Configurable signal windowing and windowed dataset generation."""
+
+from pathlib import Path
 import pickle
+from typing import Any
+
 import numpy as np
 import pandas as pd
-import torch
-from torch.utils.data import Dataset, DataLoader
-import sys
-from pathlib import Path
-import json
-import sys
-import importlib
-from pathlib import Path
-from IPython.display import display
-
-
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-
 
 from config.params import (
     CLASS_NAMES,
-    TARGET_SAMPLING_RATE,
+    CLASS_TO_INDEX,
     PROCESSED_DATA_DIR,
+    TARGET_SAMPLING_RATE,
+    WINDOWED_DATASET_DIR,
+    WINDOW_OVERLAP,
+    WINDOW_SIZE,
+    WINDOW_STRIDE,
 )
-WINDOW_SIZE = 1024
-OVERLAP = 0.50
-STRIDE = int(WINDOW_SIZE * (1 - OVERLAP))
-SAMPLING_RATE = TARGET_SAMPLING_RATE
-
-assert STRIDE == 512
-assert SAMPLING_RATE == 12000
-
-print("Window size:", WINDOW_SIZE)
-print("Overlap:", f"{OVERLAP * 100:.0f}%")
-print("Stride:", STRIDE)
-print("Window duration:", f"{WINDOW_SIZE / SAMPLING_RATE:.4f} seconds")
+from src.data.splitting import verify_no_recording_leakage
 
 
+def generate_signal_windows(
+    signal: np.ndarray,
+    window_size: int = WINDOW_SIZE,
+    stride: int = WINDOW_STRIDE,
+) -> np.ndarray:
+    """Slice a 1D signal into fixed-length overlapping windows.
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-DATA_DIR = PROJECT_ROOT / "data" / "raw" / "CWRU" / "CWRU"
-
-# Correct the recording path at runtime without editing source files
-data_loader_module = importlib.import_module("src.data_loader")
-
-original_load_recording = data_loader_module.load_recording
-
-def load_recording_corrected(recording_id, data_dir=None):
-    return original_load_recording(recording_id, DATA_DIR)
-
-data_loader_module.load_recording = load_recording_corrected
-
-
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-notebook_name = "02_preprocessing_and_splitting.ipynb"
-
-found_notebooks = list(PROJECT_ROOT.rglob(notebook_name))
-
-print("Project root:", PROJECT_ROOT)
-print("Available notebooks:")
-
-for file in found_notebooks:
-    print(file)
-
-if not found_notebooks:
-    raise FileNotFoundError(
-        f"{notebook_name} was not found inside {PROJECT_ROOT}"
-    )
-
-PREPROCESSING_NOTEBOOK_PATH = found_notebooks[0]
-print("Selected notebook:", PREPROCESSING_NOTEBOOK_PATH)
-
-print("Project root:", PROJECT_ROOT)
-print("Notebook exists:", PREPROCESSING_NOTEBOOK_PATH.exists())
-
-print("Available notebooks:")
-for file in PROJECT_ROOT.rglob("02_preprocessing_and_splitting.ipynb"):
-    print(file)
-
-with open(PREPROCESSING_NOTEBOOK_PATH, "r", encoding="utf-8") as f:
-    preprocessing_notebook = json.load(f)
-
-required_cells = [4, 5, 7, 12, 14, 18, 19, 28, 31, 32, 33]
-
-for cell_index in required_cells:
-    source = "".join(
-        preprocessing_notebook["cells"][cell_index]["source"]
-    )
-
-    if cell_index == 12:
-        source = source.replace(
-            "build_metadata()",
-            "build_metadata(DATA_DIR)"
+    Incomplete trailing samples shorter than ``window_size`` are dropped.
+    """
+    sig = np.asarray(signal, dtype=np.float32).squeeze()
+    if sig.ndim != 1:
+        raise ValueError(f"Expected 1D signal, got shape {sig.shape}.")
+    if window_size <= 0 or stride <= 0:
+        raise ValueError("window_size and stride must be positive integers.")
+    if sig.size < window_size:
+        raise ValueError(
+            f"Signal length ({sig.size}) is shorter than window_size ({window_size})."
         )
 
-    print(f"Running cell {cell_index}...")
-
-    exec(
-        compile(source, f"Preprocessing cell {cell_index}", "exec"),
-        globals()
-    )
-
-print("\nPreprocessing loaded successfully!")
-print("Train:", len(normalized_train_signals))
-print("Validation:", len(normalized_val_signals))
-print("Test:", len(normalized_test_signals))
+    starts = range(0, sig.size - window_size + 1, stride)
+    windows = np.stack([sig[s : s + window_size] for s in starts]).astype(np.float32)
+    return windows
 
 
-WINDOW_SIZE = 1024
-OVERLAP = 0.50
-STRIDE = int(WINDOW_SIZE * (1 - OVERLAP))
+def create_windows_for_split(
+    signals_dict: dict[int, np.ndarray],
+    metadata_df: pd.DataFrame,
+    split_name: str,
+    window_size: int = WINDOW_SIZE,
+    stride: int = WINDOW_STRIDE,
+) -> tuple[np.ndarray, np.ndarray, pd.DataFrame]:
+    """Generate windows, integer labels, and traceable metadata for one split."""
+    label_map = metadata_df.set_index("recording_id")["class_label"]
+    if not label_map.index.is_unique:
+        raise ValueError("Recording IDs in metadata_df must be unique.")
 
-print("Window Size:", WINDOW_SIZE)
-print("Overlap:", OVERLAP * 100, "%")
-print("Stride:", STRIDE)
+    all_windows: list[np.ndarray] = []
+    records: list[dict[str, Any]] = []
 
-def generate_signal_windows(signal, window_size=WINDOW_SIZE, stride=STRIDE):
-    windows = []
+    for recording_id in sorted(signals_dict.keys()):
+        if recording_id not in label_map.index:
+            raise KeyError(f"Recording {recording_id} missing from {split_name} metadata.")
 
-    for start in range(0, len(signal) - window_size + 1, stride):
-        window = signal[start:start + window_size]
-        windows.append(window)
+        class_label = str(label_map.loc[recording_id])
+        if class_label not in CLASS_TO_INDEX:
+            raise ValueError(f"Unexpected class label '{class_label}' for recording {recording_id}.")
 
-    return np.array(windows)
-def create_windows_for_split(normalized_signals, split_name):
-    all_windows = []
-    window_records = []
+        windows = generate_signal_windows(
+            signals_dict[recording_id],
+            window_size=window_size,
+            stride=stride,
+        )
+        all_windows.append(windows)
 
-    for recording_id, signal in normalized_signals.items():
-
-        signal = np.asarray(signal).squeeze()
-
-        if signal.ndim != 1:
-            raise ValueError(
-                f"Recording {recording_id} must be a 1D signal."
-            )
-
-        windows = generate_signal_windows(signal)
-
-        for window_index, window in enumerate(windows):
-
-            start_sample = window_index * STRIDE
-
-            all_windows.append(window)
-
-            window_records.append({
-                "recording_id": recording_id,
-                "window_index": window_index,
-                "start_sample": start_sample,
-                "end_sample": start_sample + WINDOW_SIZE,
-                "split": split_name
+        for win_idx in range(windows.shape[0]):
+            start_sample = win_idx * stride
+            records.append({
+                "recording_id": int(recording_id),
+                "window_index": int(win_idx),
+                "start_sample": int(start_sample),
+                "end_sample": int(start_sample + window_size),
+                "split": split_name,
+                "class_label": class_label,
+                "class_id": int(CLASS_TO_INDEX[class_label]),
             })
 
-    if len(all_windows) == 0:
-        raise ValueError(f"No windows were generated for {split_name}.")
+    if not all_windows:
+        raise ValueError(f"No windows generated for split '{split_name}'.")
 
-    windows_array = np.stack(all_windows)
-    records_df = pd.DataFrame(window_records)
-
-    return windows_array, records_df
-
-
-# Generate Train Windows
-train_windows, train_window_records = create_windows_for_split(
-    normalized_train_signals, "Train"
-)
-
-# Generate Validation Windows
-val_windows, val_window_records = create_windows_for_split(
-    normalized_val_signals, "Validation"
-)
-
-# Generate Test Windows
-test_windows, test_window_records = create_windows_for_split(
-    normalized_test_signals, "Test"
-)
+    X = np.concatenate(all_windows, axis=0).astype(np.float32)
+    meta_df = pd.DataFrame(records)
+    y = meta_df["class_id"].to_numpy(dtype=np.int64)
+    return X, y, meta_df
 
 
-print("Train Windows:", train_windows.shape)
-print("Validation Windows:", val_windows.shape)
-print("Test Windows:", test_windows.shape)
+def verify_windowed_splits(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    meta_train: pd.DataFrame,
+    X_val: np.ndarray,
+    y_val: np.ndarray,
+    meta_val: pd.DataFrame,
+    X_test: np.ndarray,
+    y_test: np.ndarray,
+    meta_test: pd.DataFrame,
+    window_size: int = WINDOW_SIZE,
+    stride: int = WINDOW_STRIDE,
+) -> None:
+    """Validate array shapes, finiteness, label alignment, and zero leakage."""
+    for name, X, y, meta in [
+        ("Train", X_train, y_train, meta_train),
+        ("Validation", X_val, y_val, meta_val),
+        ("Test", X_test, y_test, meta_test),
+    ]:
+        if X.ndim != 2 or X.shape[1] != window_size:
+            raise AssertionError(f"{name} X shape mismatch: {X.shape}, expected (*, {window_size})")
+        if not np.isfinite(X).all():
+            raise AssertionError(f"Non-finite values in {name} windows.")
+        if len(X) != len(y) or len(X) != len(meta):
+            raise AssertionError(f"Length mismatch in {name}: X={len(X)}, y={len(y)}, meta={len(meta)}")
+        if not (meta["end_sample"] - meta["start_sample"]).eq(window_size).all():
+            raise AssertionError(f"Invalid window span in {name} metadata.")
+        if not (meta["start_sample"] % stride == 0).all():
+            raise AssertionError(f"Invalid window stride alignment in {name} metadata.")
+        if set(meta["class_label"]) != set(CLASS_NAMES):
+            raise AssertionError(f"Missing classes in {name}: {set(CLASS_NAMES) - set(meta['class_label'])}")
 
-print("\nTrain Window Records:")
-print(train_window_records.head())
-def assign_window_labels(window_records, metadata):
-    recording_labels = metadata.set_index("recording_id")["class_label"]
-
-    if not recording_labels.index.is_unique:
-        raise ValueError("Recording IDs must be unique in split metadata.")
-
-    labeled_records = window_records.copy()
-    labeled_records["class_label"] = (
-        labeled_records["recording_id"].map(recording_labels)
+    verify_no_recording_leakage(
+        train_ids=meta_train["recording_id"].unique().tolist(),
+        val_ids=meta_val["recording_id"].unique().tolist(),
+        test_ids=meta_test["recording_id"].unique().tolist(),
     )
 
-    if labeled_records["class_label"].isna().any():
-        raise ValueError("At least one window has no matching class label.")
 
-    unknown_labels = set(labeled_records["class_label"]) - set(CLASS_NAMES)
-    if unknown_labels:
-        raise ValueError(f"Unexpected class labels: {unknown_labels}")
+def build_and_save_windowed_dataset(
+    bundle_path: Path | str = PROCESSED_DATA_DIR / "preprocessing_bundle.pkl",
+    output_dir: Path | str = WINDOWED_DATASET_DIR,
+    window_size: int = WINDOW_SIZE,
+    overlap: float = WINDOW_OVERLAP,
+) -> dict[str, Any]:
+    """Generate windowed train/val/test arrays from the preprocessing bundle and save."""
+    stride = int(round(window_size * (1.0 - overlap)))
+    with open(bundle_path, "rb") as f:
+        bundle = pickle.load(f)
 
-    return labeled_records
-
-
-train_window_metadata = assign_window_labels(
-    train_window_records, train_metadata
-)
-val_window_metadata = assign_window_labels(
-    val_window_records, val_metadata
-)
-test_window_metadata = assign_window_labels(
-    test_window_records, test_metadata
-)
-
-window_metadata = pd.concat(
-    [
-        train_window_metadata,
-        val_window_metadata,
-        test_window_metadata
-    ],
-    ignore_index=True
-)
-
-print(window_metadata.head())
-# Count windows in each class
-print("Window Distribution by Class:")
-print(window_metadata["class_label"].value_counts())
-
-# Count windows in each split
-print("\nWindow Distribution by Split:")
-print(window_metadata["split"].value_counts())
-
-# Count windows by class and split
-print("\nClass Distribution Across Splits:")
-print(
-    pd.crosstab(
-        window_metadata["class_label"],
-        window_metadata["split"]
+    X_train, y_train, meta_train = create_windows_for_split(
+        bundle["normalized_train_signals"],
+        bundle["train_metadata"],
+        "Train",
+        window_size=window_size,
+        stride=stride,
     )
-)
-
-# Check for missing labels
-print("\nMissing Labels:", window_metadata["class_label"].isna().sum())
-
-# Check total windows
-print("\nTotal Windows:", len(window_metadata))
-
-
-X_train = train_windows
-X_val = val_windows
-X_test = test_windows
-
-CLASS_TO_INDEX = {
-    class_name: index
-    for index, class_name in enumerate(CLASS_NAMES)
-}
-
-def encode_labels(window_metadata):
-    labels = window_metadata["class_label"].map(CLASS_TO_INDEX)
-
-    if labels.isna().any():
-        raise ValueError("Could not encode one or more class labels.")
-
-    return labels.to_numpy(dtype=np.int64)
-
-
-y_train = encode_labels(train_window_metadata)
-y_val = encode_labels(val_window_metadata)
-y_test = encode_labels(test_window_metadata)
-
-
-class BearingDataset(Dataset):
-    def __init__(self, signals, labels):
-        if len(signals) != len(labels):
-            raise ValueError("Signals and labels must have the same length.")
-
-        if signals.ndim != 2 or signals.shape[1] != WINDOW_SIZE:
-            raise ValueError(
-                f"Signals must have shape (N, {WINDOW_SIZE})."
-            )
-
-        self.signals = torch.as_tensor(
-            signals, dtype=torch.float32
-        )
-        self.labels = torch.as_tensor(
-            labels, dtype=torch.long
-        )
-
-    def __len__(self):
-        return len(self.signals)
-
-    def __getitem__(self, index):
-        signal = self.signals[index].unsqueeze(0)
-        label = self.labels[index]
-        return signal, label
-
-
-train_dataset = BearingDataset(X_train, y_train)
-val_dataset = BearingDataset(X_val, y_val)
-test_dataset = BearingDataset(X_test, y_test)
-
-print("Class mapping:", CLASS_TO_INDEX)
-print("Train dataset size:", len(train_dataset))
-print("Validation dataset size:", len(val_dataset))
-print("Test dataset size:", len(test_dataset))
-BATCH_SIZE = 32
-
-train_loader = DataLoader(
-    train_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=True,
-    drop_last=False
-)
-
-val_loader = DataLoader(
-    val_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=False,
-    drop_last=False
-)
-
-test_loader = DataLoader(
-    test_dataset,
-    batch_size=BATCH_SIZE,
-    shuffle=False,
-    drop_last=False
-)
-
-signals_batch, labels_batch = next(iter(train_loader))
-
-print("Batch signal shape:", tuple(signals_batch.shape))
-print("Batch label shape:", tuple(labels_batch.shape))
-print("Batch class indices:", labels_batch)
-# 1. Window array dimensions and values
-for split_name, X in [
-    ("train", X_train),
-    ("validation", X_val),
-    ("test", X_test),
-]:
-    assert X.ndim == 2
-    assert X.shape[1] == WINDOW_SIZE
-    assert np.isfinite(X).all(), f"Invalid values in {split_name}."
-
-# 2. Recording-level split separation
-train_ids = set(train_metadata["recording_id"])
-val_ids = set(val_metadata["recording_id"])
-test_ids = set(test_metadata["recording_id"])
-
-assert train_ids.isdisjoint(val_ids)
-assert train_ids.isdisjoint(test_ids)
-assert val_ids.isdisjoint(test_ids)
-
-# 3. All configured classes must exist in each recording split
-for split_name, metadata_df in [
-    ("train", train_metadata),
-    ("validation", val_metadata),
-    ("test", test_metadata),
-]:
-    assert set(metadata_df["class_label"]) == set(CLASS_NAMES), (
-        f"One or more classes are missing from {split_name}."
+    X_val, y_val, meta_val = create_windows_for_split(
+        bundle["normalized_val_signals"],
+        bundle["val_metadata"],
+        "Validation",
+        window_size=window_size,
+        stride=stride,
+    )
+    X_test, y_test, meta_test = create_windows_for_split(
+        bundle["normalized_test_signals"],
+        bundle["test_metadata"],
+        "Test",
+        window_size=window_size,
+        stride=stride,
     )
 
-# 4. Window labels must match source-recording labels
-for window_df, source_df in [
-    (train_window_metadata, train_metadata),
-    (val_window_metadata, val_metadata),
-    (test_window_metadata, test_metadata),
-]:
-    source_labels = source_df.set_index("recording_id")["class_label"]
-    expected_labels = window_df["recording_id"].map(source_labels)
-    assert expected_labels.equals(window_df["class_label"])
+    verify_windowed_splits(
+        X_train, y_train, meta_train,
+        X_val, y_val, meta_val,
+        X_test, y_test, meta_test,
+        window_size=window_size,
+        stride=stride,
+    )
 
-# 5. Window boundaries and stride
-for window_df in [
-    train_window_metadata,
-    val_window_metadata,
-    test_window_metadata,
-]:
-    assert (window_df["end_sample"] - window_df["start_sample"]).eq(
-        WINDOW_SIZE
-    ).all()
-    assert (window_df["start_sample"] % STRIDE == 0).all()
+    out_dir = Path(output_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-# 6. Label alignment and DataLoader batch shapes
-assert len(X_train) == len(y_train) == len(train_window_metadata)
-assert len(X_val) == len(y_val) == len(val_window_metadata)
-assert len(X_test) == len(y_test) == len(test_window_metadata)
+    np.save(out_dir / "X_train.npy", X_train)
+    np.save(out_dir / "X_val.npy", X_val)
+    np.save(out_dir / "X_test.npy", X_test)
+    np.save(out_dir / "y_train.npy", y_train)
+    np.save(out_dir / "y_val.npy", y_val)
+    np.save(out_dir / "y_test.npy", y_test)
 
-assert signals_batch.ndim == 3
-assert tuple(signals_batch.shape[1:]) == (1, WINDOW_SIZE)
-assert labels_batch.ndim == 1
+    meta_train.to_csv(out_dir / "train_window_metadata.csv", index=False)
+    meta_val.to_csv(out_dir / "val_window_metadata.csv", index=False)
+    meta_test.to_csv(out_dir / "test_window_metadata.csv", index=False)
 
-print("All dataset validation checks passed!")
-window_counts = pd.crosstab(
-    window_metadata["class_label"],
-    window_metadata["split"]
-).reindex(
-    index=CLASS_NAMES,
-    columns=["Train", "Validation", "Test"],
-    fill_value=0
-)
+    all_meta = pd.concat([meta_train, meta_val, meta_test], ignore_index=True)
+    all_meta.to_csv(out_dir / "all_window_metadata.csv", index=False)
 
-display(window_counts)
+    from src.utils.io import save_json
+    save_json(
+        {
+            "sampling_rate": int(bundle.get("target_sampling_rate", TARGET_SAMPLING_RATE)),
+            "window_size": int(window_size),
+            "overlap": float(overlap),
+            "stride": int(stride),
+            "train_shape": list(X_train.shape),
+            "val_shape": list(X_val.shape),
+            "test_shape": list(X_test.shape),
+            "output_dir": str(out_dir.resolve()),
+        },
+        out_dir / "windowing_config.json",
+    )
 
-print("Total windows per split:")
-display(window_metadata["split"].value_counts())
+    return {
+        "X_train": X_train,
+        "y_train": y_train,
+        "meta_train": meta_train,
+        "X_val": X_val,
+        "y_val": y_val,
+        "meta_val": meta_val,
+        "X_test": X_test,
+        "y_test": y_test,
+        "meta_test": meta_test,
+        "output_dir": out_dir,
+    }
 
-print("Total windows per class:")
-display(
-    window_metadata["class_label"]
-    .value_counts()
-    .reindex(CLASS_NAMES, fill_value=0)
-)
-output_dir = PROCESSED_DATA_DIR / "windowed_dataset"
-output_dir.mkdir(parents=True, exist_ok=True)
 
-np.save(output_dir / "X_train.npy", X_train)
-np.save(output_dir / "X_val.npy", X_val)
-np.save(output_dir / "X_test.npy", X_test)
+def load_windowed_dataset(
+    dataset_dir: Path | str = WINDOWED_DATASET_DIR,
+) -> dict[str, Any]:
+    """Load saved windowed arrays and metadata from ``dataset_dir``."""
+    d = Path(dataset_dir)
+    result: dict[str, Any] = {}
+    for split in ("train", "val", "test"):
+        X = np.load(d / f"X_{split}.npy").astype(np.float32)
+        meta = pd.read_csv(d / f"{split}_window_metadata.csv")
+        y_path = d / f"y_{split}.npy"
+        if y_path.exists():
+            y = np.load(y_path).astype(np.int64)
+        else:
+            y = meta["class_label"].map(CLASS_TO_INDEX).to_numpy(dtype=np.int64)
+        result[f"X_{split}"] = X
+        result[f"y_{split}"] = y
+        result[f"meta_{split}"] = meta
+    return result
 
-train_window_metadata.to_csv(
-    output_dir / "train_window_metadata.csv", index=False
-)
-val_window_metadata.to_csv(
-    output_dir / "val_window_metadata.csv", index=False
-)
-test_window_metadata.to_csv(
-    output_dir / "test_window_metadata.csv", index=False
-)
-window_metadata.to_csv(
-    output_dir / "all_window_metadata.csv", index=False
-)
 
-print("Windowed dataset saved to:", output_dir)
+if __name__ == "__main__":
+    data = build_and_save_windowed_dataset()
+    print(
+        "Saved windowed dataset to:", data["output_dir"],
+        "| Train:", data["X_train"].shape,
+        "| Val:", data["X_val"].shape,
+        "| Test:", data["X_test"].shape,
+    )

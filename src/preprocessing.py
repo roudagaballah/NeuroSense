@@ -10,16 +10,20 @@ from scipy.signal import resample_poly
 from config.params import (
     RAW_DATA_DIR,
     PROCESSED_DATA_DIR,
+    METADATA_DIR,
+    SPLITS_DIR,
     SIGNAL_CHANNEL,
     SAMPLING_RATES,
     TARGET_SAMPLING_RATE,
     RANDOM_SEED,
     SPLIT_COUNTS,
+    CV_N_SPLITS,
     NORMALIZATION_METHOD,
     NORMALIZATION_EPS,
     EXPECTED_RECORDINGS,
 )
 
+from src.data.splitting import create_stratified_group_folds, save_split_assignments
 from src.data_loader import get_channel_signal
 from src.metadata import build_metadata
 
@@ -72,24 +76,26 @@ def get_original_sampling_rate(class_name):
     raise ValueError(f"Unknown class name: {class_name}")
 
 
+def resample_to_rate(signal, original_rate, target_rate=TARGET_SAMPLING_RATE):
+    """Resample a 1D signal from ``original_rate`` to ``target_rate`` using polyphase filtering."""
+    original_rate = int(original_rate)
+    target_rate = int(target_rate)
+    if original_rate <= 0 or target_rate <= 0:
+        raise ValueError("Sampling rates must be positive integers.")
+
+    if original_rate == target_rate:
+        return np.asarray(signal, dtype=np.float64).copy()
+
+    divisor = gcd(original_rate, target_rate)
+    up = target_rate // divisor
+    down = original_rate // divisor
+    return resample_poly(np.asarray(signal, dtype=np.float64), up=up, down=down)
+
+
 def resample_signal(signal, class_name):
     """Resample a signal to the target sampling rate."""
-
     original_rate = get_original_sampling_rate(class_name)
-
-    divisor = gcd(original_rate, TARGET_SAMPLING_RATE)
-
-    up = TARGET_SAMPLING_RATE // divisor
-    down = original_rate // divisor
-
-    if original_rate == TARGET_SAMPLING_RATE:
-        return signal.copy()
-
-    return resample_poly(
-        signal,
-        up=up,
-        down=down
-    )
+    return resample_to_rate(signal, original_rate=original_rate, target_rate=TARGET_SAMPLING_RATE)
 
 
 # ============================================================
@@ -161,6 +167,36 @@ def split_metadata(metadata):
 # 4. Z-score Normalization
 # ============================================================
 
+def fit_zscore_parameters(signals_dict):
+    """Fit z-score mean and standard deviation on training signals only."""
+    if not signals_dict:
+        raise ValueError("Cannot fit normalization parameters on an empty signal dict.")
+
+    train_samples = np.concatenate([np.asarray(sig, dtype=np.float64) for sig in signals_dict.values()])
+    mean = float(np.mean(train_samples))
+    std = float(np.std(train_samples))
+
+    if not np.isfinite(mean):
+        raise ValueError("Invalid training mean.")
+    if not np.isfinite(std) or std < NORMALIZATION_EPS:
+        raise ValueError("Training standard deviation is too small.")
+    return mean, std
+
+
+def apply_zscore(signal, mean, std):
+    """Apply previously fitted z-score normalization to a single signal."""
+    if std < NORMALIZATION_EPS:
+        raise ValueError("Normalization standard deviation must be >= NORMALIZATION_EPS.")
+    return (np.asarray(signal, dtype=np.float64) - float(mean)) / float(std)
+
+
+def preprocess_single_signal(signal, original_rate, mean, std, target_rate=TARGET_SAMPLING_RATE):
+    """Apply the exact training preprocessing pipeline to a single inference signal."""
+    cleaned = clean_signal(signal)
+    resampled = resample_to_rate(cleaned, original_rate=original_rate, target_rate=target_rate)
+    return apply_zscore(resampled, mean=mean, std=std)
+
+
 def normalize_signals(
     resampled_signals,
     train_metadata,
@@ -172,28 +208,19 @@ def normalize_signals(
     if NORMALIZATION_METHOD != "zscore":
         raise ValueError("Unsupported normalization method.")
 
-    train_samples = np.concatenate([
-        resampled_signals[recording_id]
+    train_subset = {
+        recording_id: resampled_signals[recording_id]
         for recording_id in train_metadata["recording_id"]
-    ])
-
-    normalization_mean = np.mean(train_samples)
-    normalization_std = np.std(train_samples)
-
-    if not np.isfinite(normalization_mean):
-        raise ValueError("Invalid training mean.")
-
-    if (
-        not np.isfinite(normalization_std)
-        or normalization_std < NORMALIZATION_EPS
-    ):
-        raise ValueError("Training standard deviation is too small.")
+    }
+    normalization_mean, normalization_std = fit_zscore_parameters(train_subset)
 
     def normalize_subset(subset_metadata):
         return {
-            recording_id: (
-                resampled_signals[recording_id] - normalization_mean
-            ) / normalization_std
+            recording_id: apply_zscore(
+                resampled_signals[recording_id],
+                normalization_mean,
+                normalization_std,
+            )
             for recording_id in subset_metadata["recording_id"]
         }
 
@@ -524,6 +551,36 @@ def run_preprocessing():
     test_metadata.to_csv(
         output_dir / "test_metadata.csv",
         index=False
+    )
+
+    METADATA_DIR.mkdir(parents=True, exist_ok=True)
+    metadata.to_csv(METADATA_DIR / "metadata.csv", index=False)
+
+    folds_df = create_stratified_group_folds(metadata, n_splits=CV_N_SPLITS, seed=RANDOM_SEED)
+    save_split_assignments(
+        train_metadata,
+        val_metadata,
+        test_metadata,
+        folds_df=folds_df,
+        output_dir=SPLITS_DIR,
+    )
+
+    from src.utils.io import save_json
+    save_json(
+        {
+            "normalization_method": NORMALIZATION_METHOD,
+            "normalization_mean": float(normalization_mean),
+            "normalization_std": float(normalization_std),
+            "target_sampling_rate": int(TARGET_SAMPLING_RATE),
+            "signal_channel": SIGNAL_CHANNEL,
+            "apply_filtering": False,
+            "random_seed": int(RANDOM_SEED),
+            "cv_n_splits": int(CV_N_SPLITS),
+            "train_recordings": sorted(int(x) for x in train_metadata["recording_id"]),
+            "val_recordings": sorted(int(x) for x in val_metadata["recording_id"]),
+            "test_recordings": sorted(int(x) for x in test_metadata["recording_id"]),
+        },
+        output_dir / "preprocessing_config.json",
     )
 
     print("\nSaved preprocessing bundle to:")
