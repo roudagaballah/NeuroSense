@@ -19,7 +19,7 @@ def build_results_markdown() -> str:
     h = holdout["ensemble_summary"]
     amp = pd.DataFrame(load_json(METRICS_DIR / "ablations_corrected_summary.json"))
     amp_cnn = amp[(amp["ablation"] == "amplitude_shortcut") & (amp["model"] == "cnn1d")]
-    imba_cnn = amp[(amp["ablation"] == "imbalance_strategy") & (amp["model"] == "cnn1d")]
+    imba_cnn = amp[(amp["ablation"] == "imbalance") & (amp["model"] == "cnn1d")]
 
     lines = [
         START,

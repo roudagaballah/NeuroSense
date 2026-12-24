@@ -426,6 +426,7 @@ def train_on_partition_with_inner_epoch_budget(
         patience=10 ** 6,
         checkpoint_dir=ckpt_dir,
         extra_metadata={
+            "model_name": model_name,
             "checkpoint_selection": "final_epoch_after_inner_validation_budget",
             "normalization_protocol": protocol,
             "normalization_mean": data.mean,

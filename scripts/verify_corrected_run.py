@@ -3,13 +3,22 @@
 import json
 from pathlib import Path
 import re
+import sys
 
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from config.params import COMPARISONS_DIR, FIGURES_DIR, FINAL_MODELS_DIR, METRICS_DIR, MODEL_NAMES, SPLITS_DIR
 from src.utils.io import load_json
-from scripts.run_corrected_pipeline import ABLATIONS_DIR, CV_DIR, FINAL_MODELS_DIR as CORRECTED_FINAL_DIR, HOLDOUT_DIR, holdout_ids
+from scripts.run_corrected_pipeline import (
+    ABLATIONS_DIR,
+    CV_DIR,
+    FINAL_MODELS_DIR as CORRECTED_FINAL_DIR,
+    HOLDOUT_DIR,
+    holdout_ids,
+)
 
 REQUIRED = [
     SPLITS_DIR / "condition_group_holdout.csv",
@@ -48,25 +57,25 @@ def main() -> None:
     if missing:
         raise SystemExit("MISSING ARTIFACTS:\n" + "\n".join(missing))
 
-    # Verify no failed or missing JSON unit outputs anywhere in results/corrected.
+    # Verify no failed or missing training-unit result artifacts.
     bad_units = []
-    for p in sorted(Path("results/corrected").rglob("*.json")):
-        if p.parent.name == "unit_configs":
-            continue
-        data = load_json(p)
-        if isinstance(data, dict) and data.get("status") == "error":
-            bad_units.append(str(p))
-        is_unit = (
-            p.name.startswith("abl_")
-            or p.name.endswith("_budget.json")
-            or (p.parent.name == "cv" and re.search(r"(?:_s\d+_f\d+|_s\d+_budget)\.json$", p.name))
-            or (p.parent.name == "holdout" and re.search(r"^(?:final_|final_budget_)", p.name))
-        )
-        if is_unit:
-            if isinstance(data, dict) and data.get("status") != "ok":
+    unit_dirs = (ABLATIONS_DIR, CV_DIR, HOLDOUT_DIR)
+    for unit_dir in unit_dirs:
+        for p in sorted(unit_dir.glob("*.json")):
+            data = load_json(p)
+            if isinstance(data, dict) and data.get("status") == "error":
                 bad_units.append(str(p))
-            if not p.name.endswith("_budget.json") and not p.with_suffix(".npz").exists():
-                bad_units.append(f"missing {p.with_suffix('.npz')}")
+            is_budget = bool(re.fullmatch(r"final_budget_s\d+\.json", p.name)) or p.name.endswith("_budget.json")
+            is_unit = (
+                (unit_dir == ABLATIONS_DIR and p.name.startswith("abl_"))
+                or (unit_dir == CV_DIR and re.search(r"(?:_s\d+_f\d+|_s\d+_budget)\.json$", p.name))
+                or (unit_dir == HOLDOUT_DIR and re.fullmatch(r"final_[a-z_]+_s\d+\.json", p.name))
+            )
+            if is_unit:
+                if not isinstance(data, dict) or data.get("status") != "ok":
+                    bad_units.append(str(p))
+                if not is_budget and not p.with_suffix(".npz").exists():
+                    bad_units.append(f"missing {p.with_suffix('.npz')}")
     if bad_units:
         raise SystemExit("FAILED/MISSING UNITS:\n" + "\n".join(bad_units))
 
@@ -95,7 +104,7 @@ def main() -> None:
     assert len(abl) >= 20
 
     # Enforce holdout exclusion from every CV/selection/ablation unit.
-    for p in sorted(Path("results/corrected/ablations").glob("*.json")):
+    for p in sorted(ABLATIONS_DIR.glob("abl_*.json")):
         cfg = load_json(p).get("config", {})
         for key in ("train_recordings", "eval_recordings", "budget_recordings"):
             if key in cfg:
@@ -106,6 +115,8 @@ def main() -> None:
             if key in cfg:
                 assert not (set(cfg[key]) & set(ho_ids)), f"Holdout leaked into {p} ({key})"
     for p in sorted(HOLDOUT_DIR.glob("final_*.json")):
+        if not re.fullmatch(r"final_(?:[a-z_]+_)?s\d+\.json", p.name):
+            continue
         cfg = load_json(p).get("config", {})
         assert not (set(cfg["train_recordings"]) & set(ho_ids)), f"Holdout leaked into training of {p}"
         if "final_budget_" not in p.name:
@@ -119,7 +130,8 @@ def main() -> None:
     assert "<!-- CORRECTED_RESULTS_START -->" in readme
     corrected_section = readme.split("<!-- CORRECTED_RESULTS_START -->")[1].split("<!-- CORRECTED_RESULTS_END -->")[0]
     assert "model_comparison_test.csv" not in corrected_section
-    assert "Untouched 0.021\" Holdout — Single Frozen Model" in corrected_section
+    assert "Untouched 0.021\" + Normal 100 Holdout" in corrected_section
+    assert "Single Frozen Model" in corrected_section
 
     print("ALL CORRECTED ARTIFACTS VERIFIED")
     print("Frozen protocol:", decision["protocol"], "| imbalance:", decision["imbalance_strategy"],

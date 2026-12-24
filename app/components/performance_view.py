@@ -1,193 +1,143 @@
-"""Model Performance and About Project views for NeuroSense."""
+"""Model Performance view backed exclusively by saved canonical evaluation artifacts."""
 
 import pandas as pd
 import streamlit as st
 
-from config.params import COMPARISONS_DIR, FIGURES_DIR, FINAL_MODELS_DIR, METRICS_DIR, MODEL_NAMES
+from config.params import CLASS_NAMES, COMPARISONS_DIR, FIGURES_DIR, FINAL_MODELS_DIR, METRICS_DIR
 from src.utils.io import load_json
-from app.components.styles import render_hero
+
+from app.components.styles import (
+    CLASS_LABELS,
+    render_hero,
+    render_section,
+    render_status,
+)
 
 
-def _fmt_ci(row: dict, key: str) -> str:
-    lo, hi = row.get(f"{key}_ci_low"), row.get(f"{key}_ci_high")
-    if lo is None or hi is None:
-        return ""
-    return f"[{float(lo):.3f}, {float(hi):.3f}]"
+def _per_class_table(per_class: dict) -> pd.DataFrame:
+    rows = []
+    for cls, vals in per_class.items():
+        rows.append({
+            "Class": CLASS_LABELS.get(cls, cls),
+            "Precision": round(float(vals["precision"]), 4),
+            "Recall": round(float(vals["recall"]), 4),
+            "F1-score": round(float(vals["f1_score"]), 4),
+            "Support": int(vals["support"]),
+        })
+    return pd.DataFrame(rows)
 
 
 def render_performance_page() -> None:
+    """Display verified final GRU and six-model comparison results from saved files."""
     render_hero(
         "Model Performance & Scientific Evaluation",
-        "Primary endpoint: recording-level Macro-F1 with 95% cluster-bootstrap CIs. "
-        "Six-model comparison uses 2-fold condition-grouped CV strictly inside the 27-recording selection pool; "
-        "the 13-recording holdout is evaluated exactly once on the frozen final model. "
-        "All values are loaded from saved artifacts (no hardcoded metrics).",
+        "All values below are loaded directly from saved evaluation artifacts. "
+        "Primary endpoint: recording-level Macro-F1 with 95% cluster-bootstrap CIs on the "
+        "untouched 13-recording holdout (evaluated once). No metrics are recomputed or fabricated.",
+        eyebrow="EVALUATION · SAVED CANONICAL ARTIFACTS",
     )
 
+    holdout_path = METRICS_DIR / "final_holdout_metrics.json"
+    best_info_path = FINAL_MODELS_DIR / "best_model_info.json"
     comp_csv = COMPARISONS_DIR / "model_comparison_selection_cv.csv"
-    if not comp_csv.exists():
-        st.warning("No saved comparison results found. Run the corrected experiment pipeline first.")
+
+    if not holdout_path.exists():
+        render_status("HOLDOUT ARTIFACT MISSING", "error")
+        st.error(
+            "`results/metrics/final_holdout_metrics.json` is missing. "
+            "It is required to display the authoritative final GRU evaluation results."
+        )
         return
 
-    comp_df = pd.read_csv(comp_csv)
-    best_info_path = FINAL_MODELS_DIR / "best_model_info.json"
-    holdout_path = METRICS_DIR / "final_holdout_metrics.json"
+    hm = load_json(holdout_path)
+    rec = hm["recording_level"]
+    win = hm["window_level"]
+    det = hm.get("recording_level_detection", {})
+    boot = rec.get("bootstrap", {})
+    render_status(f"SAVED FINAL EVALUATION · {str(hm['model_name']).upper()}", "ready")
+
+    st.markdown("### Untouched Holdout — Recording-Level Primary Endpoint")
+    e1, e2, e3, e4 = st.columns(4)
+    f1_boot = boot.get("macro_f1", {})
+    e1.metric(
+        "Recording Macro-F1",
+        f"{rec['macro_f1']:.4f}",
+        f"95% CI [{f1_boot['ci_lower']:.3f}, {f1_boot['ci_upper']:.3f}]" if "ci_lower" in f1_boot else "",
+    )
+    e2.metric("Recording Balanced Accuracy", f"{rec['balanced_accuracy']:.4f}")
+    e3.metric("Detection Balanced Accuracy", f"{det.get('balanced_accuracy', 0.0):.4f}", f"{det.get('normal_false_alarms', 0)} false alarms · {det.get('missed_faults', 0)} missed faults")
+    e4.metric("Recording Accuracy", f"{rec['accuracy']:.4f}", f"{rec['num_samples']} recordings")
+
+    c1, c2 = st.columns(2)
+    with c1:
+        render_section("Per-Class Precision / Recall / F1 (Recording-Level Primary)")
+        st.dataframe(_per_class_table(rec["per_class"]), width="stretch", hide_index=True)
+    with c2:
+        render_section("Per-Class Precision / Recall / F1 (Window-Level Diagnostic)")
+        st.dataframe(_per_class_table(win["per_class"]), width="stretch", hide_index=True)
+
+    c3, c4 = st.columns(2)
+    with c3:
+        render_section("Recording-Level Confusion Matrix")
+        cm_rec = pd.DataFrame(
+            rec["confusion_matrix"],
+            index=[CLASS_LABELS.get(c, c) for c in CLASS_NAMES],
+            columns=[CLASS_LABELS.get(c, c) for c in CLASS_NAMES],
+        )
+        st.dataframe(cm_rec, width="stretch")
+    with c4:
+        render_section("Window-Level Confusion Matrix (Diagnostic)")
+        cm_win = pd.DataFrame(
+            win["confusion_matrix"],
+            index=[CLASS_LABELS.get(c, c) for c in CLASS_NAMES],
+            columns=[CLASS_LABELS.get(c, c) for c in CLASS_NAMES],
+        )
+        st.dataframe(cm_win, width="stretch")
+
+    fig_rec = FIGURES_DIR / "final_holdout_cm_recording.png"
+    fig_win = FIGURES_DIR / "final_holdout_cm_window.png"
+    if fig_rec.exists() or fig_win.exists():
+        f1, f2 = st.columns(2)
+        if fig_rec.exists():
+            with f1:
+                st.image(str(fig_rec), caption="Saved Holdout Recording Confusion Matrix (primary)", width="stretch")
+        if fig_win.exists():
+            with f2:
+                st.image(str(fig_win), caption="Saved Holdout Window Confusion Matrix (diagnostic)", width="stretch")
+
+    st.divider()
+    render_section("Six-Model Selection-Pool Comparison (27 Recordings, 3 Seeds)")
     if best_info_path.exists():
         best_info = load_json(best_info_path)
-        selected = str(best_info["selected_model"])
-        m = best_info["metrics"]
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Frozen Final Model (Selection-Pool CV Only)", selected.upper())
-        c2.metric(
-            "Selection-Pool CV OOF Rec Macro-F1",
-            f"{float(m['cv_rec_macro_f1_mean']):.4f}",
-            f"±{float(m['cv_rec_macro_f1_std']):.4f} (3 seeds)",
+        st.caption(
+            f"Selected model: **{best_info['selected_model'].upper()}** · "
+            f"criterion: mean 3-seed OOF recording-level Macro-F1 from 2-fold condition-grouped CV "
+            f"strictly inside the selection pool."
         )
-        c3.metric("CV OOF 95% Bootstrap CI", _fmt_ci(m, "cv_rec_ensemble"))
-        c4.metric("CV Detection Balanced Acc", f"{float(m['cv_detection_balanced_accuracy']):.4f}")
-        st.caption(f"Selection criterion: {best_info['selection_criterion']}")
-
-    st.subheader("All Six Models — Selection-Pool Condition-Grouped CV (27 Recordings, 3 Seeds)")
-    st.dataframe(comp_df, width="stretch", hide_index=True)
-
+    if comp_csv.exists():
+        comp_df = pd.read_csv(comp_csv)
+        st.dataframe(comp_df, width="stretch", hide_index=True)
+    else:
+        st.warning("`results/comparisons/model_comparison_selection_cv.csv` is missing.")
     comp_fig = FIGURES_DIR / "all_models_comparison_cv.png"
     if comp_fig.exists():
-        st.image(str(comp_fig), caption="Six-Model Selection-Pool CV Macro-F1 and Training Duration", width="stretch")
+        st.image(str(comp_fig), caption="Saved Six-Model CV Comparison", width="stretch")
 
-    cv_csv = METRICS_DIR / "cv_condition_group_summary.csv"
-    if cv_csv.exists():
-        with st.expander("2-Fold Condition-Grouped Nested CV (27-recording selection pool, 3 seeds)", expanded=False):
-            st.markdown(
-                "Each outer fold withholds one fault diameter per fault class (0.007\" vs 0.014\"), "
-                "so validation tests generalization to an unseen physical fault condition. "
-                "Epoch budgets are selected on a condition-grouped inner split of the selection pool "
-                "before outer folds are trained; no outer evaluation partition is used for early stopping "
-                "or checkpoint selection. The 13-recording 0.021\" + Normal 100 holdout is excluded from "
-                "every fold, budget, ablation, and selection decision (enforced by assertions)."
-            )
-            st.dataframe(pd.read_csv(cv_csv), width="stretch", hide_index=True)
+    with st.expander("Holdout Recording-Level Predictions (13 Recordings)", expanded=False):
+        st.dataframe(pd.DataFrame(rec["per_recording"]), width="stretch", hide_index=True)
 
-    abl_path = METRICS_DIR / "ablations_corrected_summary.json"
-    diag_path = METRICS_DIR / "amplitude_diagnostics.json"
-    if abl_path.exists():
-        with st.expander("Controlled Ablations — Amplitude Shortcut & Recording Imbalance", expanded=True):
-            st.markdown(
-                "Run on the 27-recording selection pool (2-fold condition-grouped CV; 0.021\" holdout never used). "
-                "The amplitude-shortcut protocols remove the Normal-vs-fault RMS/DC offset shortcut; "
-                "imbalance strategies are compared without ever combining a weighted loss with a weighted sampler."
-            )
-            st.dataframe(pd.DataFrame(load_json(abl_path)), width="stretch", hide_index=True)
-            if diag_path.exists():
-                diag = load_json(diag_path)
-                rows = [
-                    {"protocol": p, **v}
-                    for p, v in diag.get("protocols", {}).items()
-                ]
-                st.caption(
-                    "Train-only amplitude threshold applied to validation windows: RMS-only AUC/accuracy "
-                    "quantifies how easily Normal vs fault is separated by amplitude alone."
-                )
-                st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
-
-    if holdout_path.exists():
-        st.divider()
-        st.subheader("Untouched 0.021\" + Normal 100 Holdout — Single Frozen Model (Evaluated Once)")
-        hm = load_json(holdout_path)
-        rec_level = hm["recording_level"]
-        det = hm.get("recording_level_detection", {})
-        win_level = hm.get("window_level", {})
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Holdout Model", str(hm["model_name"]).upper())
-        c2.metric("Recording Macro-F1 (Primary)", f"{rec_level['macro_f1']:.4f}", _fmt_ci(rec_level, "macro_f1"))
-        c3.metric("Normal False Alarms", int(det.get("normal_false_alarms", 0)))
-        c4.metric("Missed Faults", int(det.get("missed_faults", 0)))
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Recording Accuracy", f"{rec_level['accuracy']:.4f}")
-        m2.metric("Recording Balanced Accuracy", f"{rec_level['balanced_accuracy']:.4f}")
-        m3.metric("Detection Balanced Accuracy", f"{det.get('balanced_accuracy', 0.0):.4f}")
-        m4.metric("Window Macro-F1 (Diagnostic)", f"{win_level.get('macro_f1', 0.0):.4f}", f"{rec_level.get('num_windows', 0)} windows")
-
-        col1, col2 = st.columns(2)
-        with col1:
-            st.markdown("**Holdout Recording-Level Classification Report**")
-            st.code(rec_level["classification_report"])
-        with col2:
-            st.markdown("**Holdout Recording-Level Predictions**")
-            st.dataframe(pd.DataFrame(rec_level["per_recording"]), width="stretch", hide_index=True)
-
-        st.caption(
-            "Fault-only conditional metrics are supplementary: "
-            f"balanced accuracy = {hm.get('recording_level_fault_only_supplementary', {}).get('balanced_accuracy', float('nan')):.4f}."
-        )
-
-        f1, f2, f3 = st.columns(3)
-        for col, path, caption in [
-            (f1, FIGURES_DIR / "final_model_training_curves.png", "Final Model Training & Monitor Curves"),
-            (f2, FIGURES_DIR / "final_holdout_cm_window.png", "Holdout Window Confusion Matrix (diagnostic)"),
-            (f3, FIGURES_DIR / "final_holdout_cm_recording.png", "Holdout Recording Confusion Matrix (primary)"),
+    with st.expander("Saved Training & CV Visualizations", expanded=False):
+        v1, v2 = st.columns(2)
+        for col, fname, caption in [
+            (v1, "final_model_training_curves.png", "Final GRU Training & Monitor Curves"),
+            (v2, "gru_cv_condition_cm_recording.png", "GRU Selection-Pool CV OOF Confusion Matrix"),
         ]:
+            path = FIGURES_DIR / fname
             if path.exists():
-                col.image(str(path), caption=caption, width="stretch")
+                with col:
+                    st.image(str(path), caption=caption, width="stretch")
 
-        for name in MODEL_NAMES:
-            cv_cm = FIGURES_DIR / f"{name}_cv_condition_cm_recording.png"
-            if cv_cm.exists() and name == str(hm["model_name"]):
-                st.image(str(cv_cm), caption=f"{name.upper()} Selection-Pool CV OOF Recording Confusion Matrix", width=340)
-
-
-def render_about_page() -> None:
-    render_hero(
-        "About NeuroSense",
-        "Architecture, Leakage-Controlled Signal Processing Methodology, Six Custom Models, and Known Limitations.",
-    )
-
-    st.markdown(
-        """
-        ### Project Objective
-        NeuroSense diagnoses rolling-element bearing health across **4 classes** (`Normal`, `Inner_Race`, `Ball`, `Outer_Race`)
-        from the **Case Western Reserve University (CWRU) Bearing Dataset** (40 original `.mat` Drive-End recordings).
-
-        ### Anti-Leakage Methodology
-        1. **Physical Condition Definition:** A fault condition is `(class_label, fault_diameter)` × load.
-           All 4 loads of the same fault type and diameter are kept together in the same split/fold so no
-           same-diameter sibling recording crosses a split boundary.
-        2. **Untouched Holdout:** All 0.021" fault recordings (3 fault classes × 4 loads = 12) plus Normal 100
-           form a 13-recording unseen-diameter holdout evaluated **once** on the single frozen final model.
-           Selection/ablations use only the remaining 27 recordings (0.007"/0.014" + Normal 97–99).
-        3. **Selection-Pool Condition-Grouped CV:** 2-fold nested CV strictly inside the 27-recording selection pool
-           withholds one fault diameter per fault class per fold. Epoch budgets come from a condition-grouped inner
-           split of the selection pool and are fixed for both outer folds; no outer evaluation partition selects
-           checkpoints or early stopping. Complementary leave-one-load-out CV measures load generalization only.
-        4. **Consistent Acquisition:** Normal recordings (48 kHz) are anti-alias resampled to 12 kHz; per-recording
-           DE/RPM consistency is verified. Frozen normalization/gain-augmentation protocol is selected from
-           selection-pool validation ablations only.
-        5. **Windowing:** 1,024-sample windows (~85.3 ms at 12 kHz) with 50% overlap for training;
-           **non-overlapping** evaluation windows to avoid inflated window-level confidence intervals.
-        6. **Recording-Balanced Evaluation:** Primary endpoint is recording-level Macro-F1 with 95% cluster
-           bootstrap CIs, together with healthy-vs-fault detection and 4×4 confusion matrices. Fault-only
-           conditional accuracy is reported as supplementary (never as a headline generalization result).
-        7. **Amplitude-Shortcut Control:** Controlled normalization/gain-ablation protocols test whether
-           the model relies on the Normal-vs-fault amplitude/DC offset rather than fault signatures.
-
-        ### Six Custom PyTorch Architectures (Trained From Scratch)
-        - **ANN:** MLP over 17 handcrafted time-domain and FFT spectral features (mean DC feature removed).
-        - **CNN1D:** 4-block 1D convolutional network with BatchNorm, pooling, and global average pooling.
-        - **Simple RNN:** 2-layer `nn.RNN` over 16-sample temporal patches with temporal mean pooling.
-        - **LSTM:** 2-layer bidirectional `nn.LSTM` over temporal patches.
-        - **GRU:** 2-layer bidirectional `nn.GRU` over temporal patches.
-        - **CNN-LSTM:** Hybrid 3-block 1D-CNN feature extractor feeding an LSTM sequence head.
-
-        ### Known Limitations
-        - **All four Normal recordings come from one healthy bearing** (loads 0–3 HP, no fault diameter).
-          They cannot be assigned a fault diameter; Normal is therefore grouped per recording so every fold
-          retains Normal. "Unseen condition" strictly means unseen *fault* condition; Normal generalization is
-          to unseen operating load of the same healthy bearing, not an independent healthy bearing.
-        - Only 13 recordings are in the untouched holdout and 40 independent recordings in total, so
-          recording-level confidence intervals are wide; small differences between architectures are not
-          statistically decisive. The 2-fold CV outer-training partitions contain only one fault condition
-          per class, so epoch budgets must be derived from an inner split of the selection pool.
-        - CWRU laboratory vibration signals have a much higher signal-to-noise ratio than field machinery.
-        - Window-level scores are diagnostic only; recording-level endpoints are authoritative.
-        """
-    )
+    ablation_path = METRICS_DIR / "ablations_corrected_summary.json"
+    if ablation_path.exists():
+        with st.expander("Controlled Ablations (Selection Pool Only)", expanded=False):
+            st.dataframe(pd.DataFrame(load_json(ablation_path)), width="stretch", hide_index=True)

@@ -20,7 +20,7 @@
     "train_overlap": 0.5,
     "evaluation_overlap": 0.0
   },
-  "selection_info": "C:\\Users\\Rawda Fadel\\Music\\DL_pro\\NeuroSense\\models\\final\\best_model_info.json",
+  "selection_info": "E:\\A Lectures 3\\Deep Learning\\Deep_Pro\\NeuroSense\\models\\final\\best_model_info.json",
   "window_level": {
     "accuracy": 0.7070641607258588,
     "balanced_accuracy": 0.7623080877920789,

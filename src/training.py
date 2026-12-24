@@ -55,8 +55,22 @@ def save_checkpoint(
     p = Path(save_path)
     p.parent.mkdir(parents=True, exist_ok=True)
 
+    from src.models.registry import MODEL_CLASSES
+
+    arch_name = str(model_name)
+    if arch_name not in MODEL_CLASSES:
+        for key, cls in MODEL_CLASSES.items():
+            if type(model) is cls:
+                arch_name = key
+                break
+        else:
+            for key, cls in MODEL_CLASSES.items():
+                if isinstance(model, cls):
+                    arch_name = key
+                    break
+
     payload: dict[str, Any] = {
-        "model_name": model_name,
+        "model_name": arch_name,
         "model_state_dict": model.state_dict(),
         "model_config": model.get_config() if hasattr(model, "get_config") else {},
         "class_names": list(CLASS_NAMES),

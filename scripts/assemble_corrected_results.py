@@ -16,6 +16,7 @@ import pandas as pd
 
 from config.params import (
     CHECKPOINTS_DIR,
+    CLASS_NAMES,
     COMPARISONS_DIR,
     FIGURES_DIR,
     FINAL_MODELS_DIR,
@@ -23,7 +24,12 @@ from config.params import (
     MODEL_NAMES,
 )
 from src.comparison import plot_model_comparison
-from src.evaluation import plot_training_curves
+from src.evaluation import (
+    compute_classification_metrics,
+    compute_detection_metrics,
+    compute_fault_only_metrics,
+    plot_training_curves,
+)
 from src.utils.io import load_json, save_json
 from scripts.run_corrected_pipeline import (
     ABLATIONS_DIR,
@@ -33,6 +39,7 @@ from scripts.run_corrected_pipeline import (
     HOLDOUT_DIR,
     SELECTION_DIR,
     UNIT_CKPT_DIR,
+    summarize_oof,
 )
 
 PURGE_DIRS = (METRICS_DIR, COMPARISONS_DIR, FIGURES_DIR, CHECKPOINTS_DIR)
@@ -92,6 +99,35 @@ def assemble() -> None:
     save_json(amp_diag, METRICS_DIR / "amplitude_diagnostics.json")
     save_json(holdout_payload, METRICS_DIR / "final_holdout_metrics.json")
     save_json(selection_rows, METRICS_DIR / "selection_val_summary.json")
+
+    for name in MODEL_NAMES:
+        oof_path = CV_DIR / f"oof_{name}_ensemble.npz"
+        if not oof_path.exists():
+            raise FileNotFoundError(f"Missing selection-pool CV OOF artifact: {oof_path}")
+        arr = np.load(oof_path)
+        probs, labels, rec_ids = arr["probs"], arr["labels"], arr["recording_ids"]
+        del arr
+        rec = summarize_oof(probs, labels, rec_ids)
+        win = compute_classification_metrics(labels, np.argmax(probs, axis=1))
+        true_idx = np.array(
+            [CLASS_NAMES.index(r["true_class"]) for r in rec["per_recording"]],
+            dtype=np.int64,
+        )
+        pred_idx = np.array(
+            [CLASS_NAMES.index(r["predicted_class"]) for r in rec["per_recording"]],
+            dtype=np.int64,
+        )
+        save_json({
+            "model_name": name,
+            "split": "val",
+            "scope": "2-fold condition-grouped OOF on 27-recording selection pool (3-seed ensemble)",
+            "window_level": win,
+            "window_level_detection": compute_detection_metrics(labels, np.argmax(probs, axis=1)),
+            "window_level_fault_only_supplementary": compute_fault_only_metrics(labels, np.argmax(probs, axis=1)),
+            "recording_level": rec,
+            "recording_level_detection": compute_detection_metrics(true_idx, pred_idx),
+            "recording_level_fault_only_supplementary": compute_fault_only_metrics(true_idx, pred_idx),
+        }, METRICS_DIR / f"{name}_val_metrics.json")
 
     first_seed = int(decision["seeds"][0])
     sel_by_model: dict[str, list[dict[str, Any]]] = {}

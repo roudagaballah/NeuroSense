@@ -118,13 +118,31 @@ def plot_model_comparison(
     f_dir.mkdir(parents=True, exist_ok=True)
     save_path = f_dir / f"all_models_comparison_{split_label}.png"
 
-    ordered = df.sort_values(f"{split_label}_win_macro_f1", ascending=True)
+    win_col = f"{split_label}_win_macro_f1"
+    rec_col = f"{split_label}_rec_macro_f1"
+    if rec_col not in df.columns:
+        for candidate in (f"{split_label}_rec_ensemble_macro_f1", f"{split_label}_rec_macro_f1_mean"):
+            if candidate in df.columns:
+                rec_col = candidate
+                break
+    ci_low_col = f"{split_label}_rec_ensemble_ci_low"
+    ci_high_col = f"{split_label}_rec_ensemble_ci_high"
+    has_ci = ci_low_col in df.columns and ci_high_col in df.columns
+
+    ordered = df.sort_values(rec_col, ascending=True)
     x = np.arange(len(ordered))
     width = 0.36
+    rec_vals = ordered[rec_col].to_numpy(dtype=float)
+    rec_err = None
+    if has_ci:
+        low = rec_vals - ordered[ci_low_col].to_numpy(dtype=float)
+        high = ordered[ci_high_col].to_numpy(dtype=float) - rec_vals
+        rec_err = np.vstack([np.clip(low, 0.0, None), np.clip(high, 0.0, None)])
 
     fig, axes = plt.subplots(1, 2, figsize=(13, 5))
-    axes[0].barh(x - width / 2, ordered[f"{split_label}_win_macro_f1"], height=width, label="Window Macro-F1", color="#2563eb")
-    axes[0].barh(x + width / 2, ordered[f"{split_label}_rec_macro_f1"], height=width, label="Recording Macro-F1", color="#10b981")
+    axes[0].barh(x - width / 2, ordered[win_col], height=width, label="Window Macro-F1", color="#2563eb")
+    axes[0].barh(x + width / 2, rec_vals, height=width, xerr=rec_err,
+                 label="Recording Macro-F1", color="#10b981", error_kw={"ecolor": "#065f46", "capsize": 3})
     axes[0].set_yticks(x)
     axes[0].set_yticklabels([m.upper() for m in ordered["model"]])
     axes[0].set_xlim(0.0, 1.08)
