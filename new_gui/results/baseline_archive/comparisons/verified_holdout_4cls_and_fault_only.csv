@@ -1,0 +1,7 @@
+model,val_4cls_win_f1,test_4cls_win_acc,test_4cls_win_f1,test_normal_win_prec,test_normal_win_rec,test_fault_win_acc,test_fault_win_prec,test_fault_win_rec,test_fault_win_f1,test_fault_to_normal_win,test_4cls_rec_acc,test_4cls_rec_f1,test_fault_rec_acc,test_fault_rec_f1
+ann,0.9979,0.9894,0.989,1.0,1.0,0.9873,0.9817,0.9894,0.9853,0,1.0,1.0,1.0,1.0
+cnn1d,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0,1.0,1.0,1.0,1.0
+rnn,0.9984,0.8752,0.8727,0.5949,1.0,0.8504,0.9809,0.8753,0.915,160,0.8333,0.8333,0.8,0.8889
+lstm,0.9966,0.9993,0.9992,1.0,1.0,0.9992,0.9986,0.9993,0.9989,0,1.0,1.0,1.0,1.0
+gru,0.9989,0.9993,0.9992,1.0,1.0,0.9992,0.9986,0.9993,0.9989,0,1.0,1.0,1.0,1.0
+cnn_lstm,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0,1.0,1.0,1.0,1.0

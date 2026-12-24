@@ -13,6 +13,7 @@ from config.params import (
     EVALUATION_OVERLAP,
     NORMALIZATION_PROTOCOL,
     PROCESSED_DATA_DIR,
+    PROJECT_ROOT,
     TARGET_SAMPLING_RATE,
     WINDOWED_DATASET_DIR,
     WINDOW_OVERLAP,
@@ -250,7 +251,11 @@ def build_and_save_windowed_dataset(
             "test_shape": list(X_test.shape),
             "val_eval_shape": list(X_val_eval.shape),
             "test_eval_shape": list(X_test_eval.shape),
-            "output_dir": str(out_dir.resolve()),
+            "output_dir": (
+            str(out_dir.resolve().relative_to(PROJECT_ROOT))
+            if PROJECT_ROOT in out_dir.resolve().parents or out_dir.resolve() == PROJECT_ROOT
+            else str(out_dir.resolve())
+        ),
         },
         out_dir / "windowing_config.json",
     )

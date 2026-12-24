@@ -1,0 +1,7 @@
+model,parameters,checkpoint_kb,epochs_run,best_epoch,training_time_s,ms_per_window,val_win_accuracy,val_win_macro_f1,val_rec_macro_f1,test_win_accuracy,test_win_balanced_accuracy,test_win_macro_precision,test_win_macro_recall,test_win_macro_f1,test_rec_accuracy,test_rec_balanced_accuracy,test_rec_macro_f1
+cnn1d,48660,202.49,20,15,148.01,0.5824,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0
+cnn_lstm,53012,217.71,20,15,124.08,0.1962,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0
+gru,114756,456.06,20,18,350.68,0.4705,0.9986,0.9989,1.0,0.9993,0.9995,0.9989,0.9995,0.9992,1.0,1.0,1.0
+rnn,18116,76.45,20,18,99.76,0.2064,0.9986,0.9984,1.0,0.8752,0.9065,0.8844,0.9065,0.8727,0.8333,0.875,0.8333
+ann,11332,51.95,20,15,11.45,0.0221,0.9972,0.9979,1.0,0.9894,0.9921,0.9863,0.9921,0.989,1.0,1.0,1.0
+lstm,150084,594.15,14,6,86.65,0.1289,0.9965,0.9966,1.0,0.9993,0.9995,0.9989,0.9995,0.9992,1.0,1.0,1.0

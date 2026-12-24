@@ -75,7 +75,7 @@ NeuroSense/
 ### Signal Processing (`src/preprocessing.py`, `src/normalization.py`)
 1. **Primary Channel:** Drive End (`DE`), 100% present across all 40 recordings.
 2. **Consistency Checks:** finite values, per-recording sampling rate and RPM consistency with load; Normal 48 kHz signals are anti-aliased and resampled to **12,000 Hz** via `scipy.signal.resample_poly(up=1, down=4)`. `APPLY_FILTERING = False` by default (filters remove fault-impact energy).
-3. **Controlled Normalization Protocols:** `global_zscore`, `centered_global_zscore`, `per_recording_zscore`, `per_window_zscore`, `global_zscore_gain_aug` (training-only random gain in `(0.5, 2.0)`). Global statistics are fitted **exclusively on training recordings**; the final protocol is chosen from validation-only ablations (`results/metrics/protocol_decision.json`).
+3. **Controlled Normalization Protocols:** `global_zscore`, `centered_global_zscore`, `per_recording_zscore`, `per_window_zscore`, `global_zscore_gain_aug` (training-only random gain in `(0.5, 2.0)`). Global statistics are fitted **exclusively on training recordings**; the final protocol is chosen from validation-only ablations (`results/metrics/protocol_decision.json`). `config/params.py` centralizes all dynamic paths, split definitions, windowing, model architectures, and legacy exploratory defaults (`NORMALIZATION_PROTOCOL = "global_zscore"`); the **frozen corrected protocol** overrides those defaults at runtime (`per_window_zscore`, `exclude_mean=True`, `batch_size=64`, `max_epochs=15`, `recording_balanced_sampler`, gain augmentation) and is stored in both `protocol_decision.json` and every corrected checkpoint, which `src/inference.py` reads directly.
 
 ### Condition-Grouped Splitting (`src/data/splitting.py`)
 - **Untouched Holdout (13 recordings):** all 0.021" fault recordings (3 fault classes × 4 loads = 12) + Normal `100`. This is an unseen fault diameter; it is evaluated **once** after protocol and model selection.
@@ -101,6 +101,8 @@ NeuroSense/
 | `LSTM` (`LSTMClassifier`) | `(B, 64, 16)` patched window | 2-layer Bi-LSTM (`hidden=64`), mean pool + LayerNorm + MLP | 150,084 |
 | `GRU` (`GRUClassifier`) | `(B, 64, 16)` patched window | 2-layer Bi-GRU (`hidden=64`), mean pool + LayerNorm + MLP | 114,756 |
 | `CNN-LSTM` (`CNNLSTM`) | `(B, 1, 1024)` raw window | 3 Conv1d blocks `(16, 32, 64)` -> `nn.LSTM(hidden=64)` -> MLP | 53,012 |
+
+`src/models/registry.py` additionally registers four auxiliary CNN architectures from `src/models/cnn.py` — `simple_cnn` (`SimpleCNN`, 3,988 params), `wdcnn` (`WDCNN`, 40,664), `multiscale_cnn` (`MultiScaleCNN`, 97,748), and `resnet1d` (`ResNet1D`, 555,924). They are preserved and callable via `build_model(...)`, and `SimpleCNN`/`WDCNN` appear in the exploratory architecture checks in `notebooks/05_cnn_models.ipynb`, but they are **not** part of the six-model fair CV comparison or the frozen final selection.
 
 ## 6. Actual Experimental Results
 
@@ -165,7 +167,8 @@ All comparison and ablation scores come from saved prediction arrays on the 27-r
 python --version
 pip install -r requirements.txt
 
-# 2. Prepare data (validate 40 MAT files, resample/split/window) & build ANN features
+# 2. End-to-end data smoke test (validate all 40 MAT files, clean/resample/split/window)
+#    and build exploratory ANN features (legacy global_zscore artifacts)
 python -m scripts.prepare_data
 python -m scripts.build_features
 
@@ -183,10 +186,20 @@ python -m scripts.run_corrected_pipeline --stage choose
 python -m scripts.run_corrected_pipeline --stage holdout
 python -m scripts.run_corrected_pipeline --stage assemble
 
-# 4. Run full automated test suite (unit, leakage, e2e, Streamlit AppTest)
+# 4. Re-assemble active metrics/figures/README from saved corrected artifacts & verify integrity
+python -m scripts.assemble_corrected_results
+python -m scripts.verify_corrected_run
+
+# 5. Execute/save notebooks 01-08 in dependency order (genuine outputs)
+python -m scripts.run_notebooks
+
+# 6. Checkpoint-driven inference on an actual CWRU recording
+python -c "import sys; sys.path.insert(0, '.'); from src.inference import predict_cwru_recording; print(predict_cwru_recording(97, 'models/final/best_model.pt')['predicted_class'])"
+
+# 7. Run full automated test suite (unit, leakage, e2e, Streamlit AppTest)
 python -m pytest -q
 
-# 5. Launch Streamlit application
+# 8. Launch Streamlit application
 streamlit run app/app.py
 ```
 
@@ -195,7 +208,7 @@ streamlit run app/app.py
 1. **Home / Dashboard:** project overview, class descriptions, dataset summary, and corrected benchmark snapshot.
 2. **Dataset Explorer:** class distribution, channel/sampling-rate audit, recording metadata filters, and condition-grouped split assignments.
 3. **Signal Analysis:** interactive time-domain segment zoom, Welch PSD plots, and vibration statistics (`RMS`, `Peak`, `Kurtosis`, `Crest Factor`).
-4. **Bearing Diagnosis:** strictly checkpoint-driven live inference on existing CWRU recordings or uploaded `.mat`, `.npy`, `.csv` signals (sampling rate, protocol, normalization statistics, window size/stride, and ANN feature scaler all read from the frozen final checkpoint; missing metadata fails explicitly instead of falling back to global config). The displayed score is the selected class's mean softmax probability, not a calibrated confidence.
+4. **Signal Upload & Diagnosis:** strictly checkpoint-driven live inference on existing CWRU recordings or uploaded `.mat`, `.npy`, `.csv` signals (sampling rate, protocol, normalization statistics, window size/stride, and ANN feature scaler all read from the frozen final checkpoint; missing metadata fails explicitly instead of falling back to global config). The displayed score is the selected class's mean softmax probability, not a calibrated confidence.
 5. **Model Performance:** recording-primary six-model selection-pool CV table with bootstrap CIs, controlled ablation diagnostics, plus single frozen-model holdout metrics, classification report, confusion matrices, and learning curves.
 6. **About Project:** corrected leakage-control methodology, six architectures, and documented limitations.
 

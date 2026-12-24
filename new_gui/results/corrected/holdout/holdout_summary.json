@@ -1,0 +1,57 @@
+[
+  {
+    "model": "gru",
+    "seed": 42,
+    "kind": "per_seed",
+    "epoch_budget": 3,
+    "checkpoint": "results\\corrected\\checkpoints\\final_gru_s42\\final_gru_s42_best.pt",
+    "test_win_macro_f1": 0.6645313430862678,
+    "test_rec_macro_f1": 0.6611111111111111,
+    "test_rec_balanced_accuracy": 0.6875,
+    "test_detection_balanced_accuracy": 1.0,
+    "test_normal_false_alarms": 0,
+    "test_missed_faults": 0
+  },
+  {
+    "model": "gru",
+    "seed": 123,
+    "kind": "per_seed",
+    "epoch_budget": 1,
+    "checkpoint": "results\\corrected\\checkpoints\\final_gru_s123\\final_gru_s123_best.pt",
+    "test_win_macro_f1": 0.7637417404564762,
+    "test_rec_macro_f1": 0.8055555555555555,
+    "test_rec_balanced_accuracy": 0.8125,
+    "test_detection_balanced_accuracy": 1.0,
+    "test_normal_false_alarms": 0,
+    "test_missed_faults": 0
+  },
+  {
+    "model": "gru",
+    "seed": 2024,
+    "kind": "per_seed",
+    "epoch_budget": 1,
+    "checkpoint": "results\\corrected\\checkpoints\\final_gru_s2024\\final_gru_s2024_best.pt",
+    "test_win_macro_f1": 0.7621169870969146,
+    "test_rec_macro_f1": 0.7222222222222222,
+    "test_rec_balanced_accuracy": 0.75,
+    "test_detection_balanced_accuracy": 1.0,
+    "test_normal_false_alarms": 0,
+    "test_missed_faults": 0
+  },
+  {
+    "model": "gru",
+    "seed": "ensemble",
+    "kind": "final_holdout_once",
+    "test_win_macro_f1": 0.7438782976380778,
+    "test_win_balanced_accuracy": 0.7623080877920789,
+    "test_rec_macro_f1": 0.7222222222222222,
+    "test_rec_macro_f1_ci_low": 0.3,
+    "test_rec_macro_f1_ci_high": 0.9142857142857144,
+    "test_rec_balanced_accuracy": 0.75,
+    "test_detection_balanced_accuracy": 1.0,
+    "test_normal_false_alarms": 0,
+    "test_missed_faults": 0,
+    "test_num_recordings": 13,
+    "test_num_windows": 1543
+  }
+]

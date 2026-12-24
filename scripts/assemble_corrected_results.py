@@ -222,3 +222,7 @@ def assemble() -> None:
     from scripts.update_readme_results import update_readme
     update_readme()
     print(f"[ASSEMBLE] Active results regenerated; frozen final model (selection-pool CV only): {best_name.upper()}")
+
+
+if __name__ == "__main__":
+    assemble()

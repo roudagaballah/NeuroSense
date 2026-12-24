@@ -1,7 +1,7 @@
 """CLI wrapper for the corrected leakage-free six-model training suite.
 
 Runs controlled ablations (selection pool), freezes the protocol on validation,
-then executes 3-fold condition-grouped nested CV (3 seeds), selection-pool
+then executes 2-fold condition-grouped nested CV (3 seeds), selection-pool
 validation runs, single untouched-holdout evaluation, and artifact assembly.
 """
 

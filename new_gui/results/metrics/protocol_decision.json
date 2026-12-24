@@ -1,0 +1,41 @@
+{
+  "protocol": "per_window_zscore",
+  "imbalance_strategy": "recording_balanced_sampler",
+  "exclude_mean": true,
+  "gain_augmentation": true,
+  "max_epochs": 15,
+  "batch_size": 64,
+  "lr": 0.001,
+  "seeds": [
+    42,
+    123,
+    2024
+  ],
+  "use_augmentation": true,
+  "decision_basis": {
+    "validation_best_cnn1d_rec_balanced_accuracy": 0.6875,
+    "chosen_amplitude_variant": "D_per_window_zscore",
+    "chosen_amplitude_val_rec_balanced_accuracy": 0.6875,
+    "imbalance_scores_cnn1d_rnn_mean": {
+      "class_weighted_loss": {
+        "val_rec_balanced_accuracy": 0.4948,
+        "val_rec_macro_f1": 0.4372
+      },
+      "none": {
+        "val_rec_balanced_accuracy": 0.651,
+        "val_rec_macro_f1": 0.6436999999999999
+      },
+      "recording_balanced_loss": {
+        "val_rec_balanced_accuracy": 0.6563,
+        "val_rec_macro_f1": 0.61215
+      },
+      "recording_balanced_sampler": {
+        "val_rec_balanced_accuracy": 0.7187,
+        "val_rec_macro_f1": 0.6644
+      }
+    },
+    "chosen_imbalance": "recording_balanced_sampler",
+    "data_used": "condition-grouped selection-pool train/val only; untouched test never used"
+  },
+  "decided_on": "selection-pool validation only; untouched 0.021 holdout never used"
+}

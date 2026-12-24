@@ -38,6 +38,7 @@ from config.params import (
     METRICS_DIR,
     MODEL_NAMES,
     PROCESSED_DATA_DIR,
+    PROJECT_ROOT,
     RANDOM_SEED,
     SELECTION_CV_N_SPLITS,
     SPLITS_DIR,
@@ -944,7 +945,7 @@ def run_holdout(
         "model_name": model_name,
         "evaluation": "single final evaluation on untouched 13-recording holdout",
         "frozen_config": selection_info["frozen_config"],
-        "selection_info": str(FINAL_MODELS_DIR / "best_model_info.json"),
+        "selection_info": str((FINAL_MODELS_DIR / "best_model_info.json").relative_to(PROJECT_ROOT)),
         "window_level": ens_win,
         "recording_level": ens,
         "recording_level_detection": ens["detection"],
@@ -964,7 +965,7 @@ def run_holdout(
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     shutil.copy2(primary_ckpt, FINAL_MODELS_DIR / "best_model.pt")
     shutil.copy2(primary_ckpt, CHECKPOINTS_DIR / "final_best.pt")
-    selection_info["final_checkpoint"] = str(FINAL_MODELS_DIR / "best_model.pt")
+    selection_info["final_checkpoint"] = str((FINAL_MODELS_DIR / "best_model.pt").relative_to(PROJECT_ROOT))
     save_json(selection_info, FINAL_MODELS_DIR / "best_model_info.json")
     print(
         f"[HOLDOUT] {model_name.upper()} single final evaluation | "

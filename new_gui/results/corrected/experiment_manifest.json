@@ -1,0 +1,164 @@
+{
+  "status": "corrected_leak_free_experiments",
+  "baseline_archive": "results/baseline_archive/BASELINE_ARCHIVE_INFO.json",
+  "splitting": "physical condition (class_label, fault_diameter) grouped; Normal per-recording group",
+  "primary_metric": "recording-level Macro-F1 with 95% cluster bootstrap CI",
+  "secondary_metrics": [
+    "healthy-vs-fault detection",
+    "window-level (diagnostic)",
+    "fault-only conditional (supplementary)"
+  ],
+  "protocol": {
+    "protocol": "per_window_zscore",
+    "imbalance_strategy": "recording_balanced_sampler",
+    "exclude_mean": true,
+    "gain_augmentation": true,
+    "max_epochs": 15,
+    "batch_size": 64,
+    "lr": 0.001,
+    "seeds": [
+      42,
+      123,
+      2024
+    ],
+    "use_augmentation": true,
+    "decision_basis": {
+      "validation_best_cnn1d_rec_balanced_accuracy": 0.6875,
+      "chosen_amplitude_variant": "D_per_window_zscore",
+      "chosen_amplitude_val_rec_balanced_accuracy": 0.6875,
+      "imbalance_scores_cnn1d_rnn_mean": {
+        "class_weighted_loss": {
+          "val_rec_balanced_accuracy": 0.4948,
+          "val_rec_macro_f1": 0.4372
+        },
+        "none": {
+          "val_rec_balanced_accuracy": 0.651,
+          "val_rec_macro_f1": 0.6436999999999999
+        },
+        "recording_balanced_loss": {
+          "val_rec_balanced_accuracy": 0.6563,
+          "val_rec_macro_f1": 0.61215
+        },
+        "recording_balanced_sampler": {
+          "val_rec_balanced_accuracy": 0.7187,
+          "val_rec_macro_f1": 0.6644
+        }
+      },
+      "chosen_imbalance": "recording_balanced_sampler",
+      "data_used": "condition-grouped selection-pool train/val only; untouched test never used"
+    },
+    "decided_on": "selection-pool validation only; untouched 0.021 holdout never used"
+  },
+  "cv_scope": "2-fold condition-grouped CV strictly within the 27-recording selection pool; 3 seeds",
+  "final_holdout_scope": "single final evaluation of the frozen selected model on 13 untouched recordings",
+  "cv_summary": [
+    {
+      "model": "ann",
+      "cv_rec_macro_f1_mean": 0.3579,
+      "cv_rec_macro_f1_std": 0.0319,
+      "cv_rec_ensemble_macro_f1": 0.3634,
+      "cv_rec_ensemble_ci_low": 0.1944,
+      "cv_rec_ensemble_ci_high": 0.5036,
+      "cv_rec_ensemble_balanced_accuracy": 0.4479,
+      "cv_detection_balanced_accuracy": 0.75,
+      "cv_normal_false_alarms": 1,
+      "cv_missed_faults": 4,
+      "cv_win_macro_f1": 0.3239,
+      "cv_win_balanced_accuracy": 0.4074,
+      "cv_normal_recall": 0.6667,
+      "cv_normal_precision": 0.3333,
+      "cv_num_recordings": 27
+    },
+    {
+      "model": "cnn1d",
+      "cv_rec_macro_f1_mean": 0.7443,
+      "cv_rec_macro_f1_std": 0.024,
+      "cv_rec_ensemble_macro_f1": 0.7194,
+      "cv_rec_ensemble_ci_low": 0.4833,
+      "cv_rec_ensemble_ci_high": 0.8535,
+      "cv_rec_ensemble_balanced_accuracy": 0.75,
+      "cv_detection_balanced_accuracy": 1.0,
+      "cv_normal_false_alarms": 0,
+      "cv_missed_faults": 0,
+      "cv_win_macro_f1": 0.739,
+      "cv_win_balanced_accuracy": 0.7628,
+      "cv_normal_recall": 1.0,
+      "cv_normal_precision": 1.0,
+      "cv_num_recordings": 27
+    },
+    {
+      "model": "rnn",
+      "cv_rec_macro_f1_mean": 0.5805,
+      "cv_rec_macro_f1_std": 0.1332,
+      "cv_rec_ensemble_macro_f1": 0.6056,
+      "cv_rec_ensemble_ci_low": 0.3692,
+      "cv_rec_ensemble_ci_high": 0.7459,
+      "cv_rec_ensemble_balanced_accuracy": 0.6562,
+      "cv_detection_balanced_accuracy": 1.0,
+      "cv_normal_false_alarms": 0,
+      "cv_missed_faults": 0,
+      "cv_win_macro_f1": 0.5875,
+      "cv_win_balanced_accuracy": 0.6362,
+      "cv_normal_recall": 1.0,
+      "cv_normal_precision": 1.0,
+      "cv_num_recordings": 27
+    },
+    {
+      "model": "lstm",
+      "cv_rec_macro_f1_mean": 0.6793,
+      "cv_rec_macro_f1_std": 0.0387,
+      "cv_rec_ensemble_macro_f1": 0.6756,
+      "cv_rec_ensemble_ci_low": 0.422,
+      "cv_rec_ensemble_ci_high": 0.7965,
+      "cv_rec_ensemble_balanced_accuracy": 0.7188,
+      "cv_detection_balanced_accuracy": 1.0,
+      "cv_normal_false_alarms": 0,
+      "cv_missed_faults": 0,
+      "cv_win_macro_f1": 0.6782,
+      "cv_win_balanced_accuracy": 0.7115,
+      "cv_normal_recall": 1.0,
+      "cv_normal_precision": 1.0,
+      "cv_num_recordings": 27
+    },
+    {
+      "model": "gru",
+      "cv_rec_macro_f1_mean": 0.7812,
+      "cv_rec_macro_f1_std": 0.0032,
+      "cv_rec_ensemble_macro_f1": 0.7778,
+      "cv_rec_ensemble_ci_low": 0.5582,
+      "cv_rec_ensemble_ci_high": 0.8961,
+      "cv_rec_ensemble_balanced_accuracy": 0.7812,
+      "cv_detection_balanced_accuracy": 1.0,
+      "cv_normal_false_alarms": 0,
+      "cv_missed_faults": 0,
+      "cv_win_macro_f1": 0.7478,
+      "cv_win_balanced_accuracy": 0.7528,
+      "cv_normal_recall": 1.0,
+      "cv_normal_precision": 1.0,
+      "cv_num_recordings": 27
+    },
+    {
+      "model": "cnn_lstm",
+      "cv_rec_macro_f1_mean": 0.5954,
+      "cv_rec_macro_f1_std": 0.0548,
+      "cv_rec_ensemble_macro_f1": 0.6071,
+      "cv_rec_ensemble_ci_low": 0.373,
+      "cv_rec_ensemble_ci_high": 0.6796,
+      "cv_rec_ensemble_balanced_accuracy": 0.6875,
+      "cv_detection_balanced_accuracy": 1.0,
+      "cv_normal_false_alarms": 0,
+      "cv_missed_faults": 0,
+      "cv_win_macro_f1": 0.6023,
+      "cv_win_balanced_accuracy": 0.6793,
+      "cv_normal_recall": 1.0,
+      "cv_normal_precision": 1.0,
+      "cv_num_recordings": 27
+    }
+  ],
+  "selection": "results/corrected/selection/selection_val_summary.json",
+  "ablations": "results/corrected/ablations/ablations_summary.json",
+  "final_holdout": "results/corrected/holdout/final_holdout_metrics.json",
+  "best_model": "gru",
+  "frozen_protocol_decision": "results/corrected/protocol_decision.json",
+  "selected_model_info": "models/final/best_model_info.json"
+}

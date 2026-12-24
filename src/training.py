@@ -83,7 +83,15 @@ def save_checkpoint(
         "anti_alias_cutoff_hz": None,
     }
     if metadata:
-        payload.update(metadata)
+        # Preserve experiment run identifiers separately; ``model_name`` must
+        # always be a canonical registry key so checkpoints are loadable by
+        # inference, evaluation, and the GUI.
+        meta_copy = dict(metadata)
+        tag = meta_copy.pop("model_name", None)
+        if tag is not None and str(tag) != arch_name and "run_tag" not in meta_copy:
+            meta_copy["run_tag"] = str(tag)
+        payload.update(meta_copy)
+    payload["model_name"] = arch_name
 
     torch.save(payload, p)
     return p

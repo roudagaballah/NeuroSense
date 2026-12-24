@@ -1,0 +1,14 @@
+{
+  "best_epoch": 1,
+  "best_val_macro_f1": 0.4968163297480518,
+  "best_val_loss": 2.262576439410042,
+  "final_train_loss": 0.5286402799637338,
+  "final_val_loss": 2.262576439410042,
+  "final_val_macro_f1": 0.4968163297480518,
+  "epochs_run": 1,
+  "training_time_s": 1.4594472999997379,
+  "trainable_params": 48660,
+  "model_config": {},
+  "device": "cuda",
+  "seed": 42
+}

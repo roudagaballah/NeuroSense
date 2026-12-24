@@ -1,0 +1,21 @@
+{
+  "best_epoch": 1,
+  "best_val_macro_f1": 0.6150715329174433,
+  "best_val_loss": 1.2535592672269427,
+  "final_train_loss": 0.0004824293555344452,
+  "final_val_loss": 3.935805570069485,
+  "final_val_macro_f1": 0.4647745986199554,
+  "epochs_run": 15,
+  "training_time_s": 11.206396900000072,
+  "trainable_params": 114756,
+  "model_config": {
+    "num_classes": 4,
+    "patch_size": 16,
+    "hidden_size": 64,
+    "num_layers": 2,
+    "bidirectional": true,
+    "dropout": 0.3
+  },
+  "device": "cuda",
+  "seed": 2024
+}

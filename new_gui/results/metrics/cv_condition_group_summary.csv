@@ -1,0 +1,7 @@
+model,cv_rec_macro_f1_mean,cv_rec_macro_f1_std,cv_rec_ensemble_macro_f1,cv_rec_ensemble_ci_low,cv_rec_ensemble_ci_high,cv_rec_ensemble_balanced_accuracy,cv_detection_balanced_accuracy,cv_normal_false_alarms,cv_missed_faults,cv_win_macro_f1,cv_win_balanced_accuracy,cv_normal_recall,cv_normal_precision,cv_num_recordings
+ann,0.3579,0.0319,0.3634,0.1944,0.5036,0.4479,0.75,1,4,0.3239,0.4074,0.6667,0.3333,27
+cnn1d,0.7443,0.024,0.7194,0.4833,0.8535,0.75,1.0,0,0,0.739,0.7628,1.0,1.0,27
+rnn,0.5805,0.1332,0.6056,0.3692,0.7459,0.6562,1.0,0,0,0.5875,0.6362,1.0,1.0,27
+lstm,0.6793,0.0387,0.6756,0.422,0.7965,0.7188,1.0,0,0,0.6782,0.7115,1.0,1.0,27
+gru,0.7812,0.0032,0.7778,0.5582,0.8961,0.7812,1.0,0,0,0.7478,0.7528,1.0,1.0,27
+cnn_lstm,0.5954,0.0548,0.6071,0.373,0.6796,0.6875,1.0,0,0,0.6023,0.6793,1.0,1.0,27

@@ -27,5 +27,5 @@
     1543,
     1024
   ],
-  "output_dir": "E:\\A Lectures 3\\Deep Learning\\Deep_Pro\\NeuroSense\\data\\processed\\windowed_dataset"
+  "output_dir": "data\\processed\\windowed_dataset"
 }
