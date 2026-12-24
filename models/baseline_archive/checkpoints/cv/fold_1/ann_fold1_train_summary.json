@@ -1,0 +1,10 @@
+{
+  "best_epoch": 9,
+  "best_val_macro_f1": 0.9784766379349958,
+  "best_val_loss": 0.06582818652548615,
+  "epochs_run": 12,
+  "training_time_s": 4.722661700000572,
+  "trainable_params": 11332,
+  "device": "cpu",
+  "seed": 43
+}

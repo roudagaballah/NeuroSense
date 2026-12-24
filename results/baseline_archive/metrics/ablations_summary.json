@@ -1,0 +1,62 @@
+{
+  "window_size_ablation": [
+    {
+      "window_size": 1024,
+      "stride": 512,
+      "train_windows": 6509,
+      "val_windows": 1419,
+      "val_win_acc": 0.9965,
+      "val_win_macro_f1": 0.9974,
+      "val_rec_macro_f1": 1.0,
+      "train_time_s": 8.08
+    },
+    {
+      "window_size": 2048,
+      "stride": 1024,
+      "train_windows": 3233,
+      "val_windows": 705,
+      "val_win_acc": 0.9972,
+      "val_win_macro_f1": 0.9979,
+      "val_rec_macro_f1": 1.0,
+      "train_time_s": 4.46
+    }
+  ],
+  "imbalance_ablation": [
+    {
+      "strategy": "baseline_unweighted",
+      "val_win_acc": 0.9944,
+      "val_win_balanced_acc": 0.9936,
+      "val_win_macro_f1": 0.9937,
+      "val_rec_macro_f1": 1.0,
+      "normal_recall": 0.9915,
+      "train_time_s": 57.22
+    },
+    {
+      "strategy": "class_weighted_loss",
+      "val_win_acc": 0.9986,
+      "val_win_balanced_acc": 0.9989,
+      "val_win_macro_f1": 0.9984,
+      "val_rec_macro_f1": 1.0,
+      "normal_recall": 1.0,
+      "train_time_s": 48.53
+    },
+    {
+      "strategy": "weighted_loss_plus_aug",
+      "val_win_acc": 0.9937,
+      "val_win_balanced_acc": 0.9952,
+      "val_win_macro_f1": 0.9929,
+      "val_rec_macro_f1": 1.0,
+      "normal_recall": 1.0,
+      "train_time_s": 54.9
+    },
+    {
+      "strategy": "weighted_sampler",
+      "val_win_acc": 0.9965,
+      "val_win_balanced_acc": 0.9968,
+      "val_win_macro_f1": 0.9971,
+      "val_rec_macro_f1": 1.0,
+      "normal_recall": 1.0,
+      "train_time_s": 49.88
+    }
+  ]
+}

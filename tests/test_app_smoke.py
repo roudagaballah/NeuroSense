@@ -1,10 +1,14 @@
 """Automated Streamlit application verification tests using AppTest."""
 
+from pathlib import Path
+
 from streamlit.testing.v1 import AppTest
+
+APP_ENTRYPOINT = Path(__file__).resolve().parents[1] / "app" / "app.py"
 
 
 def test_streamlit_app_renders_all_pages_and_diagnosis():
-    at = AppTest.from_file("app/app.py", default_timeout=30)
+    at = AppTest.from_file(APP_ENTRYPOINT, default_timeout=30)
     at.run()
     assert not at.exception
 

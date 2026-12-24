@@ -6,8 +6,15 @@ from pathlib import Path
 import streamlit as st
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+APP_DIR = PROJECT_ROOT / "app"
+# When Streamlit executes app/app.py directly, its own directory is placed on
+# sys.path and the running script can shadow the ``app`` package.
+if str(APP_DIR) in sys.path:
+    sys.path.remove(str(APP_DIR))
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
+if "app" in sys.modules and not hasattr(sys.modules["app"], "__path__"):
+    del sys.modules["app"]
 
 from app.components.data_views import (
     render_dataset_explorer,

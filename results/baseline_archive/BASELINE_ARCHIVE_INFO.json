@@ -1,0 +1,12 @@
+{
+  "status": "archived_pre_repair_baseline",
+  "note": "Results produced by the original recording-ID random split (in-distribution load interpolation). NOT valid estimates of unseen fault-condition generalization. Kept for comparison only.",
+  "archived_paths": [
+    "results/baseline_archive/metrics",
+    "results/baseline_archive/comparisons",
+    "results/baseline_archive/figures",
+    "models/baseline_archive/checkpoints",
+    "models/baseline_archive/final",
+    "results/baseline_archive/data_processed"
+  ]
+}

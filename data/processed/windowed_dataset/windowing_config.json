@@ -1,18 +1,30 @@
 {
   "sampling_rate": 12000,
+  "normalization_protocol": "global_zscore",
+  "apply_filtering": false,
   "window_size": 1024,
   "overlap": 0.5,
   "stride": 512,
+  "evaluation_overlap": 0.0,
+  "evaluation_stride": 1024,
   "train_shape": [
-    6509,
+    2954,
     1024
   ],
   "val_shape": [
-    1419,
+    3314,
     1024
   ],
   "test_shape": [
-    1418,
+    3078,
+    1024
+  ],
+  "val_eval_shape": [
+    1662,
+    1024
+  ],
+  "test_eval_shape": [
+    1543,
     1024
   ],
   "output_dir": "C:\\Users\\Rawda Fadel\\Music\\DL_pro\\NeuroSense\\data\\processed\\windowed_dataset"

@@ -1,0 +1,632 @@
+{
+  "status": "ok",
+  "config": {
+    "tag": "abl_imbalance_recording_balanced_loss_rnn_f1",
+    "model_name": "rnn",
+    "train_recordings": [
+      98,
+      99,
+      105,
+      106,
+      107,
+      108,
+      130,
+      131,
+      132,
+      133,
+      185,
+      186,
+      187,
+      188
+    ],
+    "eval_recordings": [
+      97,
+      118,
+      119,
+      120,
+      121,
+      169,
+      170,
+      171,
+      172,
+      197,
+      198,
+      199,
+      200
+    ],
+    "seed": 42,
+    "protocol": "per_window_zscore",
+    "imbalance_strategy": "recording_balanced_loss",
+    "exclude_mean": true,
+    "gain_augmentation": true,
+    "max_epochs": 15,
+    "batch_size": 64,
+    "lr": 0.001,
+    "use_augmentation": true,
+    "apply_filtering": false,
+    "window_size": 1024,
+    "train_overlap": 0.5,
+    "evaluation_overlap": 0.0,
+    "checkpoint_dir": "results\\corrected\\checkpoints\\abl_imbalance_recording_balanced_loss_rnn_f1",
+    "fixed_epoch_budget": 14
+  },
+  "unit_tag": "abl_imbalance_recording_balanced_loss_rnn_f1",
+  "inner_info": {
+    "inner_best_epoch": 14,
+    "inner_budget_source": "precomputed_condition_grouped_selection_pool_inner_split"
+  },
+  "summary": {
+    "best_epoch": 14,
+    "best_val_macro_f1": 1.0,
+    "best_val_loss": 2.6026215102656933e-05,
+    "final_train_loss": 0.001008616449346785,
+    "final_val_loss": 2.6026215102656933e-05,
+    "final_val_macro_f1": 1.0,
+    "epochs_run": 14,
+    "training_time_s": 37.203414699999485,
+    "trainable_params": 18116,
+    "model_config": {
+      "num_classes": 4,
+      "patch_size": 16,
+      "hidden_size": 64,
+      "num_layers": 2,
+      "bidirectional": false,
+      "dropout": 0.3,
+      "nonlinearity": "tanh"
+    },
+    "device": "cuda",
+    "seed": 42,
+    "checkpoint_selection": "final_epoch_after_inner_validation_budget",
+    "normalization_protocol": "per_window_zscore",
+    "normalization_mean": 0.007657055230700125,
+    "normalization_std": 0.36934623638168546,
+    "apply_filtering": false,
+    "window_size": 1024,
+    "window_stride": 512,
+    "evaluation_stride": 1024,
+    "imbalance_strategy": "recording_balanced_loss",
+    "class_weights": null,
+    "use_augmentation": true,
+    "gain_augmentation": true,
+    "exclude_mean": true,
+    "feature_names": [
+      "std",
+      "var",
+      "rms",
+      "peak",
+      "ptp",
+      "skewness",
+      "kurtosis",
+      "crest_factor",
+      "shape_factor",
+      "impulse_factor",
+      "clearance_factor",
+      "spectral_energy",
+      "peak_freq",
+      "spectral_centroid",
+      "spectral_std",
+      "spectral_skew",
+      "spectral_kurt"
+    ],
+    "feature_scaler_mean": null,
+    "feature_scaler_scale": null,
+    "train_recordings": [
+      98,
+      99,
+      105,
+      106,
+      107,
+      108,
+      130,
+      131,
+      132,
+      133,
+      185,
+      186,
+      187,
+      188
+    ],
+    "checkpoint_path": "results\\corrected\\checkpoints\\abl_imbalance_recording_balanced_loss_rnn_f1\\abl_imbalance_recording_balanced_loss_rnn_f1_best.pt"
+  },
+  "recording_counts": {
+    "train": {
+      "Ball": 4,
+      "Inner_Race": 4,
+      "Normal": 2,
+      "Outer_Race": 4
+    },
+    "eval": {
+      "Ball": 4,
+      "Inner_Race": 4,
+      "Normal": 2,
+      "Outer_Race": 4
+    }
+  },
+  "window_counts": {
+    "train": {
+      "Outer_Race": 949,
+      "Inner_Race": 948,
+      "Ball": 947,
+      "Normal": 470
+    },
+    "eval": {
+      "Inner_Race": 476,
+      "Outer_Race": 475,
+      "Ball": 475,
+      "Normal": 236
+    }
+  },
+  "class_weights_used": null,
+  "eval_result": {
+    "window_level": {
+      "accuracy": 0.4066305818673884,
+      "balanced_accuracy": 0.5363644197446643,
+      "macro_precision": 0.6683612798134819,
+      "macro_recall": 0.5363644197446643,
+      "macro_f1": 0.49968359384070193,
+      "weighted_f1": 0.35948223984923267,
+      "per_class": {
+        "Normal": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "support": 59
+        },
+        "Inner_Race": {
+          "precision": 0.5620052770448549,
+          "recall": 0.451271186440678,
+          "f1_score": 0.500587544065805,
+          "support": 472
+        },
+        "Ball": {
+          "precision": 0.8076923076923077,
+          "recall": 0.04439746300211417,
+          "f1_score": 0.0841683366733467,
+          "support": 473
+        },
+        "Outer_Race": {
+          "precision": 0.3037475345167653,
+          "recall": 0.6497890295358649,
+          "f1_score": 0.41397849462365593,
+          "support": 474
+        }
+      },
+      "confusion_matrix": [
+        [
+          59,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          213,
+          5,
+          254
+        ],
+        [
+          0,
+          0,
+          21,
+          452
+        ],
+        [
+          0,
+          166,
+          0,
+          308
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n      Normal       1.00      1.00      1.00        59\n  Inner_Race       0.56      0.45      0.50       472\n        Ball       0.81      0.04      0.08       473\n  Outer_Race       0.30      0.65      0.41       474\n\n    accuracy                           0.41      1478\n   macro avg       0.67      0.54      0.50      1478\nweighted avg       0.58      0.41      0.36      1478\n",
+      "num_samples": 1478,
+      "loss": 4.160997668848308
+    },
+    "window_level_fault_only": {
+      "evaluated_classes": [
+        "Inner_Race",
+        "Ball",
+        "Outer_Race"
+      ],
+      "excluded_ground_truth_class": "Normal",
+      "num_fault_samples": 1419,
+      "num_ground_truth_normal_excluded": 59,
+      "fault_misclassified_as_normal": 0,
+      "normal_misclassified_as_fault": 0,
+      "accuracy": 0.38195912614517263,
+      "macro_precision": 0.5578150397513093,
+      "macro_recall": 0.381819226326219,
+      "macro_f1": 0.33291145845426917,
+      "per_class": {
+        "Inner_Race": {
+          "precision": 0.5620052770448549,
+          "recall": 0.451271186440678,
+          "f1_score": 0.500587544065805,
+          "support": 472
+        },
+        "Ball": {
+          "precision": 0.8076923076923077,
+          "recall": 0.04439746300211417,
+          "f1_score": 0.0841683366733467,
+          "support": 473
+        },
+        "Outer_Race": {
+          "precision": 0.3037475345167653,
+          "recall": 0.6497890295358649,
+          "f1_score": 0.41397849462365593,
+          "support": 474
+        }
+      },
+      "confusion_matrix": [
+        [
+          213,
+          5,
+          254
+        ],
+        [
+          0,
+          21,
+          452
+        ],
+        [
+          166,
+          0,
+          308
+        ]
+      ]
+    },
+    "window_level_detection": {
+      "task": "Normal vs Fault binary detection",
+      "num_samples": 1478,
+      "num_normal": 59,
+      "num_fault": 1419,
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0,
+      "normal_precision": 1.0,
+      "normal_recall": 1.0,
+      "fault_precision": 1.0,
+      "fault_recall": 1.0,
+      "fault_f1": 1.0,
+      "normal_false_alarms": 0,
+      "missed_faults": 0
+    },
+    "recording_level": {
+      "accuracy": 0.46153846153846156,
+      "balanced_accuracy": 0.5625,
+      "macro_precision": 0.49999999999999994,
+      "macro_recall": 0.5625,
+      "macro_f1": 0.5082417582417582,
+      "weighted_f1": 0.3947590870667793,
+      "per_class": {
+        "Normal": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1_score": 1.0,
+          "support": 1
+        },
+        "Inner_Race": {
+          "precision": 0.6666666666666666,
+          "recall": 0.5,
+          "f1_score": 0.5714285714285714,
+          "support": 4
+        },
+        "Ball": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1_score": 0.0,
+          "support": 4
+        },
+        "Outer_Race": {
+          "precision": 0.3333333333333333,
+          "recall": 0.75,
+          "f1_score": 0.46153846153846156,
+          "support": 4
+        }
+      },
+      "confusion_matrix": [
+        [
+          1,
+          0,
+          0,
+          0
+        ],
+        [
+          0,
+          2,
+          0,
+          2
+        ],
+        [
+          0,
+          0,
+          0,
+          4
+        ],
+        [
+          0,
+          1,
+          0,
+          3
+        ]
+      ],
+      "classification_report": "              precision    recall  f1-score   support\n\n      Normal       1.00      1.00      1.00         1\n  Inner_Race       0.67      0.50      0.57         4\n        Ball       0.00      0.00      0.00         4\n  Outer_Race       0.33      0.75      0.46         4\n\n    accuracy                           0.46        13\n   macro avg       0.50      0.56      0.51        13\nweighted avg       0.38      0.46      0.39        13\n",
+      "num_samples": 13,
+      "aggregation_method": "mean_probability",
+      "per_recording": [
+        {
+          "recording_id": 97,
+          "true_class": "Normal",
+          "predicted_class": "Normal",
+          "correct": true,
+          "num_windows": 59,
+          "confidence": 0.9999624611967701,
+          "window_agreement": 1.0,
+          "prob_Normal": 0.9999624611967701,
+          "prob_Inner_Race": 3.2600654838276214e-05,
+          "prob_Ball": 4.8138901038944795e-06,
+          "prob_Outer_Race": 1.2720267518026525e-07
+        },
+        {
+          "recording_id": 118,
+          "true_class": "Ball",
+          "predicted_class": "Outer_Race",
+          "correct": false,
+          "num_windows": 119,
+          "confidence": 0.8651605702842734,
+          "window_agreement": 0.8739495798319328,
+          "prob_Normal": 1.2390427260812476e-05,
+          "prob_Inner_Race": 2.961595525272717e-05,
+          "prob_Ball": 0.1347974262664612,
+          "prob_Outer_Race": 0.8651605702842734
+        },
+        {
+          "recording_id": 119,
+          "true_class": "Ball",
+          "predicted_class": "Outer_Race",
+          "correct": false,
+          "num_windows": 118,
+          "confidence": 0.9466329353340601,
+          "window_agreement": 0.9576271186440678,
+          "prob_Normal": 5.1658700798170534e-06,
+          "prob_Inner_Race": 2.105116173124308e-05,
+          "prob_Ball": 0.053340843454615254,
+          "prob_Outer_Race": 0.9466329353340601
+        },
+        {
+          "recording_id": 120,
+          "true_class": "Ball",
+          "predicted_class": "Outer_Race",
+          "correct": false,
+          "num_windows": 118,
+          "confidence": 0.9976524973319749,
+          "window_agreement": 1.0,
+          "prob_Normal": 1.0726342206310818e-06,
+          "prob_Inner_Race": 1.5721494931359165e-05,
+          "prob_Ball": 0.002330704938639567,
+          "prob_Outer_Race": 0.9976524973319749
+        },
+        {
+          "recording_id": 121,
+          "true_class": "Ball",
+          "predicted_class": "Outer_Race",
+          "correct": false,
+          "num_windows": 118,
+          "confidence": 0.9742727288897386,
+          "window_agreement": 0.9915254237288136,
+          "prob_Normal": 4.41213407594598e-06,
+          "prob_Inner_Race": 2.2111084313187117e-05,
+          "prob_Ball": 0.02570074887441124,
+          "prob_Outer_Race": 0.9742727288897386
+        },
+        {
+          "recording_id": 169,
+          "true_class": "Inner_Race",
+          "predicted_class": "Inner_Race",
+          "correct": true,
+          "num_windows": 118,
+          "confidence": 0.8478490802045305,
+          "window_agreement": 0.864406779661017,
+          "prob_Normal": 8.31066127060332e-06,
+          "prob_Inner_Race": 0.8478490802045305,
+          "prob_Ball": 8.537534718119675e-06,
+          "prob_Outer_Race": 0.15213407083072783
+        },
+        {
+          "recording_id": 170,
+          "true_class": "Inner_Race",
+          "predicted_class": "Inner_Race",
+          "correct": true,
+          "num_windows": 118,
+          "confidence": 0.6653247798521834,
+          "window_agreement": 0.6779661016949152,
+          "prob_Normal": 7.63762561486131e-06,
+          "prob_Inner_Race": 0.6653247798521834,
+          "prob_Ball": 8.012810455706116e-06,
+          "prob_Outer_Race": 0.3346595687251473
+        },
+        {
+          "recording_id": 171,
+          "true_class": "Inner_Race",
+          "predicted_class": "Outer_Race",
+          "correct": false,
+          "num_windows": 118,
+          "confidence": 0.7711983836477391,
+          "window_agreement": 0.7711864406779662,
+          "prob_Normal": 4.751218197630975e-06,
+          "prob_Inner_Race": 0.22836063178605615,
+          "prob_Ball": 0.0004362342340184915,
+          "prob_Outer_Race": 0.7711983836477391
+        },
+        {
+          "recording_id": 172,
+          "true_class": "Inner_Race",
+          "predicted_class": "Outer_Race",
+          "correct": false,
+          "num_windows": 118,
+          "confidence": 0.9192616068020609,
+          "window_agreement": 0.923728813559322,
+          "prob_Normal": 4.240805500152442e-06,
+          "prob_Inner_Race": 0.03448265543503301,
+          "prob_Ball": 0.0462514980876582,
+          "prob_Outer_Race": 0.9192616068020609
+        },
+        {
+          "recording_id": 197,
+          "true_class": "Outer_Race",
+          "predicted_class": "Outer_Race",
+          "correct": true,
+          "num_windows": 118,
+          "confidence": 0.5517833143912906,
+          "window_agreement": 0.559322033898305,
+          "prob_Normal": 7.799166183263432e-06,
+          "prob_Inner_Race": 0.44819656479912584,
+          "prob_Ball": 1.2321143857983602e-05,
+          "prob_Outer_Race": 0.5517833143912906
+        },
+        {
+          "recording_id": 198,
+          "true_class": "Outer_Race",
+          "predicted_class": "Outer_Race",
+          "correct": true,
+          "num_windows": 119,
+          "confidence": 0.88272187671675,
+          "window_agreement": 0.907563025210084,
+          "prob_Normal": 3.891481656041413e-06,
+          "prob_Inner_Race": 0.11726222764332879,
+          "prob_Ball": 1.2000117743057007e-05,
+          "prob_Outer_Race": 0.88272187671675
+        },
+        {
+          "recording_id": 199,
+          "true_class": "Outer_Race",
+          "predicted_class": "Outer_Race",
+          "correct": true,
+          "num_windows": 118,
+          "confidence": 0.7154143149349138,
+          "window_agreement": 0.7203389830508474,
+          "prob_Normal": 6.158001409014136e-06,
+          "prob_Inner_Race": 0.28456681235842307,
+          "prob_Ball": 1.27071825014158e-05,
+          "prob_Outer_Race": 0.7154143149349138
+        },
+        {
+          "recording_id": 200,
+          "true_class": "Outer_Race",
+          "predicted_class": "Inner_Race",
+          "correct": false,
+          "num_windows": 119,
+          "confidence": 0.5815189538029278,
+          "window_agreement": 0.5882352941176471,
+          "prob_Normal": 7.763804349770762e-06,
+          "prob_Inner_Race": 0.5815189538029278,
+          "prob_Ball": 1.0054756328974477e-05,
+          "prob_Outer_Race": 0.4184632260640347
+        }
+      ],
+      "num_recordings": 13,
+      "num_windows": 1478,
+      "bootstrap": {
+        "macro_f1": {
+          "metric": "macro_f1",
+          "point_estimate": 0.5082417582417583,
+          "ci_lower": 0.11764705882352942,
+          "ci_upper": 0.6363636363636364,
+          "confidence_level": 0.95,
+          "n_recordings": 13,
+          "n_bootstrap": 2000,
+          "small_sample_warning": "Only 13 independent physical recordings; interval is very wide and cannot establish strong statistical generalization."
+        },
+        "accuracy": {
+          "metric": "accuracy",
+          "point_estimate": 0.46153846153846156,
+          "ci_lower": 0.23076923076923078,
+          "ci_upper": 0.7692307692307693,
+          "confidence_level": 0.95,
+          "n_recordings": 13,
+          "n_bootstrap": 2000,
+          "small_sample_warning": "Only 13 independent physical recordings; interval is very wide and cannot establish strong statistical generalization."
+        },
+        "balanced_accuracy": {
+          "metric": "balanced_accuracy",
+          "point_estimate": 0.5625,
+          "ci_lower": 0.16666666666666666,
+          "ci_upper": 0.7083333333333334,
+          "confidence_level": 0.95,
+          "n_recordings": 13,
+          "n_bootstrap": 2000,
+          "small_sample_warning": "Only 13 independent physical recordings; interval is very wide and cannot establish strong statistical generalization."
+        }
+      }
+    },
+    "recording_level_fault_only": {
+      "evaluated_classes": [
+        "Inner_Race",
+        "Ball",
+        "Outer_Race"
+      ],
+      "excluded_ground_truth_class": "Normal",
+      "num_fault_samples": 12,
+      "num_ground_truth_normal_excluded": 1,
+      "fault_misclassified_as_normal": 0,
+      "normal_misclassified_as_fault": 0,
+      "accuracy": 0.4166666666666667,
+      "macro_precision": 0.3333333333333333,
+      "macro_recall": 0.4166666666666667,
+      "macro_f1": 0.34432234432234426,
+      "per_class": {
+        "Inner_Race": {
+          "precision": 0.6666666666666666,
+          "recall": 0.5,
+          "f1_score": 0.5714285714285714,
+          "support": 4
+        },
+        "Ball": {
+          "precision": 0.0,
+          "recall": 0.0,
+          "f1_score": 0.0,
+          "support": 4
+        },
+        "Outer_Race": {
+          "precision": 0.3333333333333333,
+          "recall": 0.75,
+          "f1_score": 0.46153846153846156,
+          "support": 4
+        }
+      },
+      "confusion_matrix": [
+        [
+          2,
+          0,
+          2
+        ],
+        [
+          0,
+          0,
+          4
+        ],
+        [
+          1,
+          0,
+          3
+        ]
+      ]
+    },
+    "recording_level_detection": {
+      "task": "Normal vs Fault binary detection",
+      "num_samples": 13,
+      "num_normal": 1,
+      "num_fault": 12,
+      "accuracy": 1.0,
+      "balanced_accuracy": 1.0,
+      "normal_precision": 1.0,
+      "normal_recall": 1.0,
+      "fault_precision": 1.0,
+      "fault_recall": 1.0,
+      "fault_f1": 1.0,
+      "normal_false_alarms": 0,
+      "missed_faults": 0
+    },
+    "inference_time_s": 0.2988055000005261,
+    "ms_per_window": 0.20216880920197974
+  },
+  "prediction_file": "results\\corrected\\ablations\\abl_imbalance_recording_balanced_loss_rnn_f1.npz"
+}

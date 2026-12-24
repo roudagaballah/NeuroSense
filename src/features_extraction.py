@@ -11,6 +11,7 @@ from scipy.stats import kurtosis, skew
 from sklearn.preprocessing import StandardScaler
 
 from config.params import (
+    FEATURE_EXCLUDE_MEAN,
     FEATURE_NAMES,
     FEATURES_DIR,
     TARGET_SAMPLING_RATE,
@@ -18,6 +19,13 @@ from config.params import (
 )
 
 EPS = 1e-8
+
+
+def get_active_feature_names(exclude_mean: bool = FEATURE_EXCLUDE_MEAN) -> tuple[str, ...]:
+    """Return ordered feature names, optionally removing the DC-offset ``mean``."""
+    if exclude_mean:
+        return tuple(name for name in FEATURE_NAMES if name != "mean")
+    return tuple(FEATURE_NAMES)
 
 
 def extract_time_features(window: np.ndarray) -> dict[str, float]:
@@ -124,23 +132,28 @@ def extract_frequency_features(
 def extract_window_features(
     window: np.ndarray,
     fs: int = TARGET_SAMPLING_RATE,
+    exclude_mean: bool = FEATURE_EXCLUDE_MEAN,
 ) -> np.ndarray:
-    """Extract ordered feature vector matching ``FEATURE_NAMES`` for one window."""
+    """Extract ordered feature vector matching ``get_active_feature_names``."""
     feats = {}
     feats.update(extract_time_features(window))
     feats.update(extract_frequency_features(window, fs=fs))
-    return np.array([feats[name] for name in FEATURE_NAMES], dtype=np.float32)
+    names = get_active_feature_names(exclude_mean=exclude_mean)
+    return np.array([feats[name] for name in names], dtype=np.float32)
 
 
 def extract_features_batch(
     windows: np.ndarray,
     fs: int = TARGET_SAMPLING_RATE,
+    exclude_mean: bool = FEATURE_EXCLUDE_MEAN,
 ) -> np.ndarray:
     """Extract feature matrix ``(N, num_features)`` from ``(N, window_size)`` windows."""
     arr = np.asarray(windows, dtype=np.float64)
     if arr.ndim != 2:
         raise ValueError(f"Expected 2D windows array, got shape {arr.shape}.")
-    return np.stack([extract_window_features(w, fs=fs) for w in arr]).astype(np.float32)
+    return np.stack([
+        extract_window_features(w, fs=fs, exclude_mean=exclude_mean) for w in arr
+    ]).astype(np.float32)
 
 
 def fit_and_transform_features(
@@ -202,12 +215,13 @@ def build_and_save_features(
         pickle.dump(scaler, f, protocol=pickle.HIGHEST_PROTOCOL)
 
     dfs = []
+    active_names = get_active_feature_names()
     for split, X_raw, meta in [
         ("Train", X_train_raw, ds["meta_train"]),
         ("Validation", X_val_raw, ds["meta_val"]),
         ("Test", X_test_raw, ds["meta_test"]),
     ]:
-        df = pd.DataFrame(X_raw, columns=FEATURE_NAMES)
+        df = pd.DataFrame(X_raw, columns=list(active_names))
         df["recording_id"] = meta["recording_id"].values
         df["window_index"] = meta["window_index"].values
         df["class_label"] = meta["class_label"].values
@@ -216,6 +230,8 @@ def build_and_save_features(
 
     features_df = pd.concat(dfs, ignore_index=True)
     features_df.to_csv(out / "cwru_engineered_features.csv", index=False)
+    from src.utils.io import save_json
+    save_json({"feature_names": list(active_names)}, out / "feature_names.json")
 
     return {
         "X_train": X_train_scaled,

@@ -2,30 +2,55 @@
 from math import gcd
 from pathlib import Path
 import pickle
+from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.signal import resample_poly
+from scipy.signal import butter, resample_poly, sosfiltfilt
 
 from config.params import (
-    RAW_DATA_DIR,
-    PROCESSED_DATA_DIR,
-    METADATA_DIR,
-    SPLITS_DIR,
-    SIGNAL_CHANNEL,
-    SAMPLING_RATES,
-    TARGET_SAMPLING_RATE,
-    RANDOM_SEED,
-    SPLIT_COUNTS,
-    CV_N_SPLITS,
-    NORMALIZATION_METHOD,
-    NORMALIZATION_EPS,
+    APPLY_FILTERING,
     EXPECTED_RECORDINGS,
+    EXPECTED_RPM_VALUES,
+    HOLDOUT_FAULT_DIAMETER,
+    HOLDOUT_NORMAL_RECORDING_ID,
+    LOAD_LEVELS_HP,
+    LOO_LOAD_FOLDS,
+    METADATA_DIR,
+    NORMALIZATION_EPS,
+    NORMALIZATION_METHOD,
+    NORMALIZATION_PROTOCOL,
+    PROCESSED_DATA_DIR,
+    RANDOM_SEED,
+    RAW_DATA_DIR,
+    SAMPLING_RATES,
+    SELECTION_CV_N_SPLITS,
+    SIGNAL_CHANNEL,
+    SPLIT_COUNTS,
+    SPLITS_DIR,
+    TARGET_SAMPLING_RATE,
+    CV_N_SPLITS,
 )
 
-from src.data.splitting import create_stratified_group_folds, save_split_assignments
-from src.data_loader import get_channel_signal
+from src.data.splitting import (
+    create_condition_group_folds,
+    create_condition_group_holdout_split,
+    create_leave_one_load_out_folds,
+    create_stratified_group_folds,
+    save_condition_split_assignments,
+)
+from src.data_loader import get_channel_signal, get_rpm
 from src.metadata import build_metadata
+from src.normalization import (
+    fit_global_zscore,
+    normalize_signal,
+    normalize_signals_by_protocol,
+)
+from src.utils.io import save_json
+
+ANTI_ALIAS_CUTOFF_FRACTION = 0.45
+EXPECTED_LOAD_RPMS = {0: 1796.0, 1: 1772.0, 2: 1749.0, 3: 1724.0}
+RPM_TOLERANCE = 12.0
 
 
 # ============================================================
@@ -96,6 +121,70 @@ def resample_signal(signal, class_name):
     """Resample a signal to the target sampling rate."""
     original_rate = get_original_sampling_rate(class_name)
     return resample_to_rate(signal, original_rate=original_rate, target_rate=TARGET_SAMPLING_RATE)
+
+
+def apply_consistent_bandlimit(
+    signal: np.ndarray,
+    target_rate: int = TARGET_SAMPLING_RATE,
+    cutoff_fraction: float = ANTI_ALIAS_CUTOFF_FRACTION,
+) -> np.ndarray:
+    """Apply the same zero-phase anti-alias low-pass filter to every recording.
+
+    Resampling 48 kHz -> 12 kHz via ``resample_poly`` already applies an
+    anti-alias FIR filter, while 12 kHz recordings bypass resampling. Applying
+    one shared band-limit at ``cutoff_fraction * target_rate`` to all recordings
+    removes that class-dependent acquisition-path difference.
+    """
+    cutoff_hz = float(cutoff_fraction) * float(target_rate)
+    nyquist = float(target_rate) / 2.0
+    if not (0 < cutoff_hz < nyquist):
+        raise ValueError(f"Invalid anti-alias cutoff {cutoff_hz} Hz for fs={target_rate} Hz.")
+    sos = butter(4, cutoff_hz / nyquist, btype="low", output="sos")
+    return sosfiltfilt(sos, np.asarray(signal, dtype=np.float64))
+
+
+def validate_recording_sampling_rates(
+    metadata: pd.DataFrame,
+    cleaned_signals: dict[int, np.ndarray],
+    data_dir: Path | str = RAW_DATA_DIR,
+) -> pd.DataFrame:
+    """Validate each recording's sampling rate, duration, and RPM/load consistency.
+
+    CWRU MAT files do not store an explicit sampling-rate variable, so the
+    expected rate per recording is cross-checked against its acquisition class,
+    duration plausibility, and (when present) RPM-to-load correspondence.
+    """
+    rows: list[dict[str, Any]] = []
+    for row in metadata.itertuples(index=False):
+        rid = int(row.recording_id)
+        class_name = str(row.class_label)
+        expected_rate = get_original_sampling_rate(class_name)
+        n_samples = int(cleaned_signals[rid].size)
+        duration_s = n_samples / expected_rate
+        rpm = get_rpm(rid, data_dir)
+        expected_rpm = EXPECTED_LOAD_RPMS.get(int(row.load_hp))
+        rpm_ok = bool(np.isnan(rpm)) or (
+            expected_rpm is not None and abs(float(rpm) - expected_rpm) <= RPM_TOLERANCE
+        )
+        duration_ok = 4.0 <= duration_s <= 12.0
+        rows.append({
+            "recording_id": rid,
+            "class_label": class_name,
+            "original_sampling_frequency": expected_rate,
+            "signal_length": n_samples,
+            "duration_seconds": round(duration_s, 4),
+            "rpm": float(rpm) if not np.isnan(rpm) else None,
+            "load_hp": int(row.load_hp),
+            "duration_ok": duration_ok,
+            "rpm_load_consistent": rpm_ok,
+        })
+    report = pd.DataFrame(rows)
+    bad = report[(~report["duration_ok"]) | (~report["rpm_load_consistent"])]
+    if not bad.empty:
+        raise ValueError(f"Per-recording sampling/RPM validation failed:\n{bad.to_string(index=False)}")
+    if len(report) != EXPECTED_RECORDINGS:
+        raise ValueError(f"Expected {EXPECTED_RECORDINGS} validated recordings, got {len(report)}.")
+    return report
 
 
 # ============================================================
@@ -190,50 +279,35 @@ def apply_zscore(signal, mean, std):
     return (np.asarray(signal, dtype=np.float64) - float(mean)) / float(std)
 
 
-def preprocess_single_signal(signal, original_rate, mean, std, target_rate=TARGET_SAMPLING_RATE):
+def preprocess_single_signal(
+    signal,
+    original_rate,
+    mean,
+    std,
+    target_rate=TARGET_SAMPLING_RATE,
+    protocol: str = "global_zscore",
+    apply_filtering: bool = False,
+):
     """Apply the exact training preprocessing pipeline to a single inference signal."""
     cleaned = clean_signal(signal)
     resampled = resample_to_rate(cleaned, original_rate=original_rate, target_rate=target_rate)
-    return apply_zscore(resampled, mean=mean, std=std)
+    if apply_filtering:
+        resampled = apply_consistent_bandlimit(resampled, target_rate=target_rate)
+    return normalize_signal(resampled, protocol=protocol, mean=mean, std=std)
 
 
 def normalize_signals(
     resampled_signals,
     train_metadata,
     val_metadata,
-    test_metadata
+    test_metadata,
+    protocol: str = "global_zscore",
 ):
-    """Fit normalization on Training recordings only."""
-
+    """Fit global z-score on training recordings only and normalize all splits."""
     if NORMALIZATION_METHOD != "zscore":
         raise ValueError("Unsupported normalization method.")
-
-    train_subset = {
-        recording_id: resampled_signals[recording_id]
-        for recording_id in train_metadata["recording_id"]
-    }
-    normalization_mean, normalization_std = fit_zscore_parameters(train_subset)
-
-    def normalize_subset(subset_metadata):
-        return {
-            recording_id: apply_zscore(
-                resampled_signals[recording_id],
-                normalization_mean,
-                normalization_std,
-            )
-            for recording_id in subset_metadata["recording_id"]
-        }
-
-    normalized_train = normalize_subset(train_metadata)
-    normalized_val = normalize_subset(val_metadata)
-    normalized_test = normalize_subset(test_metadata)
-
-    return (
-        normalized_train,
-        normalized_val,
-        normalized_test,
-        normalization_mean,
-        normalization_std
+    return normalize_signals_by_protocol(
+        resampled_signals, train_metadata, val_metadata, test_metadata, protocol=protocol
     )
 
 
@@ -256,45 +330,24 @@ def verify_preprocessing(
 ):
     """Verify splitting, resampling, and normalization."""
 
-    # Recording split verification
-    train_ids = set(train_metadata["recording_id"])
-    val_ids = set(val_metadata["recording_id"])
-    test_ids = set(test_metadata["recording_id"])
+    # Recording and physical-condition split verification
+    from src.data.splitting import verify_no_condition_leakage, verify_split_class_representation
+    train_ids = set(int(x) for x in train_metadata["recording_id"])
+    val_ids = set(int(x) for x in val_metadata["recording_id"])
+    test_ids = set(int(x) for x in test_metadata["recording_id"])
+    verify_no_condition_leakage(train_ids, val_ids, test_ids, metadata=metadata)
+    combined = pd.concat([
+        train_metadata.assign(split="train"),
+        val_metadata.assign(split="val"),
+        test_metadata.assign(split="test"),
+    ], ignore_index=True)
+    assert set(train_ids | val_ids | test_ids) == set(int(x) for x in metadata["recording_id"])
+    verify_split_class_representation(combined, "split")
+    # Every split must retain all four classes (condition-grouped generalization protocol)
+    for split_name in ("train", "val", "test"):
+        assert set(combined.loc[combined["split"] == split_name, "class_label"]) == set(SPLIT_COUNTS.keys())
 
-    assert not train_ids.intersection(val_ids)
-    assert not train_ids.intersection(test_ids)
-    assert not val_ids.intersection(test_ids)
-
-    all_ids = train_ids | val_ids | test_ids
-
-    assert all_ids == set(metadata["recording_id"])
-
-    assert len(train_metadata) == 28
-    assert len(val_metadata) == 6
-    assert len(test_metadata) == 6
-
-    # Per-class split verification
-    for class_name, counts in SPLIT_COUNTS.items():
-
-        assert (
-            len(train_metadata[
-                train_metadata["class_label"] == class_name
-            ]) == counts["train"]
-        )
-
-        assert (
-            len(val_metadata[
-                val_metadata["class_label"] == class_name
-            ]) == counts["val"]
-        )
-
-        assert (
-            len(test_metadata[
-                test_metadata["class_label"] == class_name
-            ]) == counts["test"]
-        )
-
-    print("Recording Split Verification: Passed")
+    print("Recording & Condition Split Verification: Passed")
 
     # Cleaning verification
     assert len(cleaned_signals) == len(metadata)
@@ -398,114 +451,70 @@ def verify_preprocessing(
 # 6. Main Preprocessing Pipeline
 # ============================================================
 
-def run_preprocessing():
-    """Run the complete preprocessing pipeline."""
+def run_preprocessing(protocol: str = NORMALIZATION_PROTOCOL):
+    """Run the corrected, condition-grouped preprocessing pipeline."""
 
     print("=" * 55)
-    print("Starting NeuroSense Preprocessing Pipeline")
+    print("Starting NeuroSense Preprocessing Pipeline (corrected)")
     print("=" * 55)
 
     if SIGNAL_CHANNEL != "DE":
-        raise ValueError(
-            "This pipeline currently expects the DE channel."
-        )
+        raise ValueError("This pipeline currently expects the DE channel.")
 
-    # Build metadata
     metadata = build_metadata(data_dir=RAW_DATA_DIR)
-
     if len(metadata) != EXPECTED_RECORDINGS:
         raise ValueError(
-            f"Expected {EXPECTED_RECORDINGS} recordings, "
-            f"but found {len(metadata)}."
+            f"Expected {EXPECTED_RECORDINGS} recordings, but found {len(metadata)}."
         )
-
     print(f"\nTotal Recordings: {len(metadata)}")
 
-    # Load and clean signals
-    cleaned_signals = {}
-
+    cleaned_signals: dict[int, np.ndarray] = {}
     for recording_id in metadata["recording_id"]:
-
-        raw_signal = get_channel_signal(
-            recording_id,
-            SIGNAL_CHANNEL,
-            RAW_DATA_DIR
-        )
-
-        cleaned_signals[recording_id] = clean_signal(raw_signal)
-
+        raw_signal = get_channel_signal(recording_id, SIGNAL_CHANNEL, RAW_DATA_DIR)
+        cleaned_signals[int(recording_id)] = clean_signal(raw_signal)
     print("Signal Cleaning: Completed")
 
-    # Resample signals
-    recording_classes = metadata.set_index(
-        "recording_id"
-    )["class_label"]
+    rate_report = validate_recording_sampling_rates(metadata, cleaned_signals, RAW_DATA_DIR)
+    rate_report.to_csv(METADATA_DIR / "sampling_rate_validation.csv", index=False)
+    print("Per-Recording Sampling Rate / RPM Validation: Passed")
 
-    resampled_signals = {}
-
+    recording_classes = metadata.set_index("recording_id")["class_label"]
+    resampled_signals: dict[int, np.ndarray] = {}
     for recording_id, signal in cleaned_signals.items():
-
         class_name = recording_classes.loc[recording_id]
+        resampled = resample_signal(signal, class_name)
+        if APPLY_FILTERING:
+            resampled = apply_consistent_bandlimit(resampled, target_rate=TARGET_SAMPLING_RATE)
+        resampled_signals[int(recording_id)] = resampled
+    print(f"Resampling + Consistent Band-limit ({APPLY_FILTERING}): Completed ({TARGET_SAMPLING_RATE} Hz)")
 
-        resampled_signals[recording_id] = resample_signal(
-            signal,
-            class_name
-        )
+    train_metadata, val_metadata, test_metadata = create_condition_group_holdout_split(metadata)
+    print("\nCondition-Grouped Holdout Split:")
+    print("Training:", len(train_metadata), "| Validation:", len(val_metadata), "| Untouched Test:", len(test_metadata))
+    print("Untouched Test Recordings:", sorted(int(x) for x in test_metadata["recording_id"]))
 
-    print(
-        f"Resampling: Completed ({TARGET_SAMPLING_RATE} Hz)"
-    )
-
-    # Split metadata
-    (
-        train_metadata,
-        val_metadata,
-        test_metadata
-    ) = split_metadata(metadata)
-
-    print("\nRecording Split:")
-    print("Training:", len(train_metadata))
-    print("Validation:", len(val_metadata))
-    print("Testing:", len(test_metadata))
-
-    # Normalize signals
     (
         normalized_train,
         normalized_val,
         normalized_test,
         normalization_mean,
-        normalization_std
-    ) = normalize_signals(
-        resampled_signals,
-        train_metadata,
-        val_metadata,
-        test_metadata
+        normalization_std,
+    ) = normalize_signals_by_protocol(
+        resampled_signals, train_metadata, val_metadata, test_metadata, protocol=protocol
     )
+    print(f"\nNormalization: {protocol} ({NORMALIZATION_METHOD})")
+    print("Training Mean:", normalization_mean, "| Training Std:", normalization_std)
 
-    print("\nNormalization:", NORMALIZATION_METHOD)
-    print("Training Mean:", normalization_mean)
-    print("Training Std:", normalization_std)
-
-    # Verify preprocessing
     verify_preprocessing(
-        metadata,
-        train_metadata,
-        val_metadata,
-        test_metadata,
-        cleaned_signals,
-        resampled_signals,
-        normalized_train,
-        normalized_val,
-        normalized_test,
-        normalization_mean,
-        normalization_std
+        metadata, train_metadata, val_metadata, test_metadata,
+        cleaned_signals, resampled_signals,
+        normalized_train, normalized_val, normalized_test,
+        normalization_mean, normalization_std,
     )
 
-    # Prepare output directory
     output_dir = Path(PROCESSED_DATA_DIR)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Save bundle
     bundle = {
         "metadata": metadata,
         "train_metadata": train_metadata,
@@ -518,64 +527,63 @@ def run_preprocessing():
         "normalized_test_signals": normalized_test,
         "normalization_mean": normalization_mean,
         "normalization_std": normalization_std,
+        "normalization_protocol": protocol,
+        "apply_filtering": bool(APPLY_FILTERING),
+        "anti_alias_cutoff_hz": ANTI_ALIAS_CUTOFF_FRACTION * TARGET_SAMPLING_RATE if APPLY_FILTERING else None,
         "target_sampling_rate": TARGET_SAMPLING_RATE,
         "signal_channel": SIGNAL_CHANNEL,
-        "random_seed": RANDOM_SEED
+        "random_seed": RANDOM_SEED,
     }
-
     output_path = output_dir / "preprocessing_bundle.pkl"
-
     with open(output_path, "wb") as file:
-        pickle.dump(
-            bundle,
-            file,
-            protocol=pickle.HIGHEST_PROTOCOL
-        )
+        pickle.dump(bundle, file, protocol=pickle.HIGHEST_PROTOCOL)
 
-    # Save metadata CSV files
-    metadata.to_csv(
-        output_dir / "metadata.csv",
-        index=False
-    )
-
-    train_metadata.to_csv(
-        output_dir / "train_metadata.csv",
-        index=False
-    )
-
-    val_metadata.to_csv(
-        output_dir / "val_metadata.csv",
-        index=False
-    )
-
-    test_metadata.to_csv(
-        output_dir / "test_metadata.csv",
-        index=False
-    )
+    for name, df in [
+        ("metadata.csv", metadata),
+        ("train_metadata.csv", train_metadata),
+        ("val_metadata.csv", val_metadata),
+        ("test_metadata.csv", test_metadata),
+    ]:
+        df.to_csv(output_dir / name, index=False)
 
     METADATA_DIR.mkdir(parents=True, exist_ok=True)
     metadata.to_csv(METADATA_DIR / "metadata.csv", index=False)
 
-    folds_df = create_stratified_group_folds(metadata, n_splits=CV_N_SPLITS, seed=RANDOM_SEED)
-    save_split_assignments(
-        train_metadata,
-        val_metadata,
-        test_metadata,
-        folds_df=folds_df,
+    # Primary CV folds are strictly inside the 27-recording selection pool.
+    selection_pool = pd.concat([train_metadata, val_metadata], ignore_index=True)
+    cv_folds_df = create_condition_group_folds(
+        selection_pool, n_splits=SELECTION_CV_N_SPLITS, seed=RANDOM_SEED
+    )
+    # Complementary 3-fold all-40 grouping (never used for final model selection).
+    SPLITS_DIR.mkdir(parents=True, exist_ok=True)
+    create_condition_group_folds(metadata, n_splits=CV_N_SPLITS, seed=RANDOM_SEED).to_csv(
+        SPLITS_DIR / "condition_group_cv_folds_all40_complementary.csv", index=False
+    )
+    load_folds_df = create_leave_one_load_out_folds(metadata)
+    save_condition_split_assignments(
+        train_metadata, val_metadata, test_metadata,
+        cv_folds_df=cv_folds_df,
+        load_folds_df=load_folds_df,
         output_dir=SPLITS_DIR,
     )
 
-    from src.utils.io import save_json
     save_json(
         {
             "normalization_method": NORMALIZATION_METHOD,
+            "normalization_protocol": protocol,
             "normalization_mean": float(normalization_mean),
             "normalization_std": float(normalization_std),
             "target_sampling_rate": int(TARGET_SAMPLING_RATE),
             "signal_channel": SIGNAL_CHANNEL,
-            "apply_filtering": False,
+            "apply_filtering": bool(APPLY_FILTERING),
+            "anti_alias_cutoff_hz": bundle["anti_alias_cutoff_hz"],
             "random_seed": int(RANDOM_SEED),
             "cv_n_splits": int(CV_N_SPLITS),
+            "selection_cv_n_splits": int(SELECTION_CV_N_SPLITS),
+            "holdout_fault_diameter": float(HOLDOUT_FAULT_DIAMETER),
+            "holdout_normal_recording_id": int(HOLDOUT_NORMAL_RECORDING_ID),
+            "loo_load_folds": int(LOO_LOAD_FOLDS),
+            "splitting_methodology": "condition_group_holdout_(class_label,fault_diameter); Normal per-recording group",
             "train_recordings": sorted(int(x) for x in train_metadata["recording_id"]),
             "val_recordings": sorted(int(x) for x in val_metadata["recording_id"]),
             "test_recordings": sorted(int(x) for x in test_metadata["recording_id"]),
@@ -583,11 +591,8 @@ def run_preprocessing():
         output_dir / "preprocessing_config.json",
     )
 
-    print("\nSaved preprocessing bundle to:")
-    print(output_path)
-
-    print("\nPreprocessing Pipeline Completed Successfully.")
-
+    print("\nSaved preprocessing bundle to:", output_path)
+    print("Preprocessing Pipeline Completed Successfully.")
     return bundle
 
 

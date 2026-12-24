@@ -1,6 +1,8 @@
 # NeuroSense — Intelligent Bearing Fault Diagnosis Using Deep Learning
 
-NeuroSense is an end-to-end, scientifically validated Deep Learning system for rolling-element bearing fault diagnosis using Drive-End (DE) vibration signals from the **Case Western Reserve University (CWRU) Bearing Data Center** dataset.
+NeuroSense is an end-to-end deep-learning system for rolling-element bearing fault diagnosis using Drive-End (DE) vibration signals from the **Case Western Reserve University (CWRU) Bearing Data Center** dataset. The current evaluation protocol is leakage-controlled: fault conditions are never shared across splits or CV folds, and the final untouched holdout is evaluated once after all protocol and model choices are frozen.
+
+> **Baseline archive:** the earlier near-perfect results (1.0000 holdout / 0.9990 CV) were caused by same-diameter fault-condition leakage across splits. Those artifacts are preserved unchanged under `results/baseline_archive/` and `models/baseline_archive/` for comparison only; they are **not** valid generalization estimates. See `results/baseline_archive/BASELINE_ARCHIVE_INFO.json`.
 
 ## 1. Project Overview & Problem Statement
 
@@ -14,7 +16,7 @@ Rolling-element bearing defects are a leading cause of rotating machinery failur
 | 3 | `Outer_Race` | Primary fault class (0.007", 0.014", 0.021") | 12 |
 | **Total** | **4 Classes** | **3 fault classes + 1 healthy class** | **40** |
 
-Fault severity (0.007", 0.014", 0.021") and motor load (0–3 HP) are preserved as metadata for analysis without altering the four-class target. Note that the 40 CWRU recordings represent **10 physical bearing conditions** (1 healthy bearing + 9 faulted bearings recorded at 4 motor loads 0–3 HP), and the 9,346 overlapping windows are non-independent segments.
+Fault severity (0.007", 0.014", 0.021") and motor load (0–3 HP) are preserved as metadata. The 40 recordings represent **10 physical bearing conditions** (1 healthy bearing + 9 faulted bearings recorded at 4 loads). A physical *fault condition* is `(class_label, fault_diameter)`; all four loads of one fault condition are inseparable for unseen-fault generalization and must stay in the same split/fold.
 
 ## 2. Dataset Validation & Distribution
 
@@ -22,58 +24,47 @@ All 40 original `.mat` files in `data/raw/CWRU/` are validated by `src/data/data
 - **Channel Availability:** `DE` (40/40, 100%), `FE` (40/40, 100%), `BA` (36/40, 90% — absent in Normal `97`–`100`), `RPM` (38/40, 95% — absent in Normal `98`, `99`).
 - **Sampling Frequencies:** Normal recordings (`97`–`100`) were acquired at **48,000 Hz** (`97.mat` is 5.082 s; `98`–`100.mat` are ~10.1 s), while all 36 faulty recordings were acquired at **12,000 Hz** (~10.1–10.2 s).
 - **Signal Integrity:** 0 `NaN` and 0 `Inf` samples across all 40 DE signals.
+- **Acoustic shortcut:** raw Normal RMS (0.0643–0.0738) is strictly below all fault RMS (min 0.0936), so global z-score leaves a separable amplitude gap. Controlled normalization/gain-ablation protocols and recording-level endpoints are used to manage this shortcut.
 
 ## 3. Repository Architecture
 
 ```text
 NeuroSense/
 ├── config/
-│   └── params.py                        # Centralized repository-relative paths & hyperparameters
+│   └── params.py                        # Centralized paths, protocols, splits & hyperparameters
 ├── data/
 │   ├── raw/CWRU/                        # 40 original .mat recordings
 │   └── processed/
 │       ├── metadata/                    # Validated cwru_metadata.csv & metadata.csv
-│       ├── splits/                      # holdout_splits.csv & cv_folds.csv
+│       ├── splits/                      # Condition-grouped holdout/CV/load-out splits + verification
 │       ├── windowed_dataset/            # Train/Val/Test .npy arrays & window metadata
-│       └── features/                    # 18 handcrafted features + train-fitted StandardScaler
-├── notebooks/
-│   ├── 01_data_understanding_and_loading.ipynb
-│   ├── 02_preprocessing_and_splitting.ipynb
-│   ├── 03_windowing_and_dataset_preparation.ipynb
-│   ├── 04_feature_engineering_and_ann.ipynb
-│   ├── 05_cnn_models.ipynb
-│   ├── 06_recurrent_models.ipynb
-│   ├── 07_training_evaluation_and_comparison.ipynb
-│   └── 08_final_experimental_summary.ipynb
+│       └── features/                    # 17 active handcrafted features (DC mean excluded) + scaler
+├── notebooks/                           # 01–08 data, preprocessing, models, evaluation & summary
 ├── src/
 │   ├── data/                            # data.py, labeling.py, splitting.py
 │   ├── models/                          # base.py, ann.py, cnn.py, cnn1d.py, rnn.py, lstm.py, gru.py, cnn_lstm.py, registry.py
 │   ├── utils/                           # device.py, io.py, seed.py
-│   ├── data_loader.py
-│   ├── metadata.py
-│   ├── preprocessing.py
-│   ├── windowing.py
-│   ├── augmentation.py
-│   ├── dataset.py
-│   ├── dataloader.py
-│   ├── features_extraction.py
-│   ├── training.py
-│   ├── evaluation.py
-│   ├── comparison.py
-│   └── inference.py
-├── scripts/                             # prepare_data.py, build_features.py, train_models.py, evaluate_models.py, compare_models.py, run_ablations.py
+│   ├── normalization.py                 # Five controlled normalization protocols
+│   ├── cv.py                            # Condition-grouped nested-CV partition & inner epoch budget
+│   ├── data_loader.py, metadata.py, preprocessing.py, windowing.py, augmentation.py
+│   ├── dataset.py, dataloader.py, features_extraction.py, training.py
+│   ├── evaluation.py, comparison.py, inference.py
+├── scripts/                             # prepare_data.py, build_features.py, run_corrected_pipeline.py,
+│                                        # experiment_worker.py, assemble_corrected_results.py,
+│                                        # train_models.py, evaluate_models.py, compare_models.py, run_ablations.py
 ├── models/
-│   ├── checkpoints/                     # Best validation checkpoints, histories & CV folds
-│   └── final/                           # Final exported checkpoints + best_model.pt + best_model_info.json
+│   ├── baseline_archive/                # Untouched original checkpoints
+│   ├── checkpoints/                     # Corrected checkpoints, histories & summaries
+│   └── final/                           # Corrected best_model.pt + best_model_info.json
 ├── results/
-│   ├── metrics/                         # Window & recording-level JSON/CSV + 4-fold CV metrics
+│   ├── baseline_archive/                # Untouched original metrics
+│   ├── corrected/                       # Ablations, CV, selection, holdout, isolated unit results
+│   ├── metrics/                         # Active recording-primary metrics & diagnostics
 │   ├── figures/                         # Confusion matrices, learning curves & comparison plots
-│   ├── comparisons/                     # model_comparison_test.csv / .json
+│   ├── comparisons/                     # model_comparison_selection_cv.csv / .json
 │   └── logs/                            # Training logs
-├── app/
-│   ├── app.py                           # Streamlit main application
-│   └── components/                      # Modular dashboard, explorer, analysis, diagnosis & performance views
-├── tests/                               # Pytest unit, e2e, leakage & Streamlit AppTest suite
+├── app/                                 # Streamlit app & modular components
+├── tests/                               # Pytest unit, leakage, e2e & Streamlit AppTest suite
 ├── main.py                              # Unified CLI entry point
 ├── requirements.txt
 └── .gitignore
@@ -81,83 +72,73 @@ NeuroSense/
 
 ## 4. Scientific Methodology
 
-### Signal Processing (`src/preprocessing.py`)
+### Signal Processing (`src/preprocessing.py`, `src/normalization.py`)
 1. **Primary Channel:** Drive End (`DE`), 100% present across all 40 recordings.
-2. **Cleaning:** Finite-value validation with linear interpolation fallback (0 invalid samples observed).
-3. **Anti-Aliased Resampling:** Normal 48,000 Hz recordings are downsampled using `scipy.signal.resample_poly(up=1, down=4)` to **12,000 Hz**.
-4. **Filtering:** `APPLY_FILTERING = False` — filtering experiments in Notebook 02 showed low-pass and band-pass filters remove critical fault-impact energy.
-5. **Normalization:** Global Z-score (`mean = 0.007265`, `std = 0.326872`) fitted **exclusively on training recordings**.
+2. **Consistency Checks:** finite values, per-recording sampling rate and RPM consistency with load; Normal 48 kHz signals are anti-aliased and resampled to **12,000 Hz** via `scipy.signal.resample_poly(up=1, down=4)`. `APPLY_FILTERING = False` by default (filters remove fault-impact energy).
+3. **Controlled Normalization Protocols:** `global_zscore`, `centered_global_zscore`, `per_recording_zscore`, `per_window_zscore`, `global_zscore_gain_aug` (training-only random gain in `(0.5, 2.0)`). Global statistics are fitted **exclusively on training recordings**; the final protocol is chosen from validation-only ablations (`results/metrics/protocol_decision.json`).
 
-### Recording-Level Splitting (`src/data/splitting.py`)
-- Overlapping windows from the same recording **never** cross splits.
-- **Holdout Split:** 28 Train / 6 Validation / 6 Test recordings (Normal: 2 / 1 / 1; Inner_Race: 9 / 2 / 1; Ball: 8 / 2 / 2; Outer_Race: 9 / 1 / 2).
-- **4-Fold StratifiedGroupKFold:** Places 10 recordings per fold (1 Normal + 3 per fault class) across all 40 recordings.
+### Condition-Grouped Splitting (`src/data/splitting.py`)
+- **Untouched Holdout (13 recordings):** all 0.021" fault recordings (3 fault classes × 4 loads = 12) + Normal `100`. This is an unseen fault diameter; it is evaluated **once** after protocol and model selection.
+- **Selection Pool (27 recordings):** 0.007" and 0.014" faults + Normal `97`–`99`, split by 2-fold condition-grouped CV for validation-only selection/ablations.
+- **Primary CV (2-fold condition-grouped, 27-recording selection pool only):** each outer fold withholds one fault diameter per fault class (0.007" vs 0.014"), measuring unseen-fault-condition generalization. Because each outer-training partition has only one fault condition per class, epoch budgets come from a **condition-grouped inner split of the selection pool** before any outer fold is trained, and are held fixed for both outer folds; no outer evaluation partition is used for checkpoint selection or early stopping. Explicit assertions exclude all 13 holdout recordings from every CV, ablation, budget, and selection unit.
+- **Complementary 3-fold all-40 condition grouping:** saved for diagnostic coverage only (`condition_group_cv_folds_all40_complementary.csv`), never used for model selection.
+- **Complementary 4-fold leave-one-load-out CV:** measures unseen-load generalization only; it intentionally keeps same-condition sibling loads in training and is **never** conflated with unseen-fault generalization.
+- **Normal limitation:** Normal `97`–`100` are one healthy bearing at four loads with no diameter, so Normal is grouped per recording to keep every fold 4-class. Normal generalization is therefore to an unseen load of the same healthy bearing, not a new healthy bearing.
 
-### Windowing & Class Imbalance (`src/windowing.py`, `src/dataloader.py`)
-- **Configuration:** `WINDOW_SIZE = 1024` (85.3 ms at 12 kHz), `50%` overlap, `STRIDE = 512`.
-- **Resulting Windows:** Train = 6,509 (`Normal`: 354), Validation = 1,419 (`Normal`: 235), Test = 1,418 (`Normal`: 235).
-- **Imbalance Handling:** Balanced class-weighted `CrossEntropyLoss` computed from training labels only (validated against unweighted, `WeightedRandomSampler`, and training-only `SignalAugmentor`).
+### Windowing, Imbalance & Evaluation (`src/windowing.py`, `src/dataloader.py`, `src/evaluation.py`)
+- **Configuration:** `WINDOW_SIZE = 1024` (85.3 ms at 12 kHz), `50%` overlap (stride 512) for training; **non-overlapping** windows (`EVALUATION_OVERLAP = 0.0`) for evaluation.
+- **Recording-Balanced Imbalance Handling:** four controlled strategies (`none`, `class_weighted_loss`, `recording_balanced_sampler`, `recording_balanced_loss`), never combining weighted loss with a weighted sampler.
+- **Primary Endpoint:** **recording-level Macro-F1** (mean-probability pooling over a recording's non-overlapping windows) with 95% recording-cluster bootstrap CIs.
+- **Secondary / Diagnostic:** healthy-vs-fault detection balanced accuracy, Normal false alarms, missed faults, 4×4 confusion matrices, window-level metrics (diagnostic only), and fault-only conditional accuracy (supplementary only).
 
 ## 5. Six Custom PyTorch Models (Trained From Scratch)
 
 | Model | Input | Key Architecture | Trainable Params |
 |---|---|---|---:|
-| `ANN` (`BearingANN`) | 18 handcrafted time + FFT features | MLP (`18 -> 128 -> 64 -> 4`, BatchNorm, ReLU, Dropout 0.3) | 11,332 |
+| `ANN` (`BearingANN`) | 17 active handcrafted time + FFT features (DC mean excluded) | MLP (`17 -> 128 -> 64 -> 4`, BatchNorm, ReLU, Dropout 0.3) | 11,204 |
 | `CNN1D` | `(B, 1, 1024)` raw window | 4 Conv1d blocks `(16, 32, 64, 128)`, kernels `(15, 9, 5, 3)`, GAP + MLP | 48,660 |
 | `RNN` (`SimpleRNNClassifier`) | `(B, 64, 16)` patched window | 2-layer `nn.RNN(tanh, hidden=64)`, mean pool + LayerNorm + MLP | 18,116 |
 | `LSTM` (`LSTMClassifier`) | `(B, 64, 16)` patched window | 2-layer Bi-LSTM (`hidden=64`), mean pool + LayerNorm + MLP | 150,084 |
 | `GRU` (`GRUClassifier`) | `(B, 64, 16)` patched window | 2-layer Bi-GRU (`hidden=64`), mean pool + LayerNorm + MLP | 114,756 |
 | `CNN-LSTM` (`CNNLSTM`) | `(B, 1, 1024)` raw window | 3 Conv1d blocks `(16, 32, 64)` -> `nn.LSTM(hidden=64)` -> MLP | 53,012 |
 
-## 6. Actual Experimental Results (Verified Directly from Saved Checkpoints)
+## 6. Actual Experimental Results
 
-Evaluation reports **overall 4-class metrics**, **Normal healthy-state Precision/Recall**, and a **conditional fault-only evaluation** (`Inner_Race`, `Ball`, `Outer_Race`, explicitly excluding ground-truth `Normal` samples) at both window and recording levels.
+All active metrics are generated by `scripts/run_corrected_pipeline.py` and assembled into `results/comparisons/model_comparison_selection_cv.csv`, `results/metrics/cv_condition_group_summary.csv`, `results/metrics/final_holdout_metrics.json`, and `results/corrected/experiment_manifest.json`. The complete corrected results are shown below (generated from saved artifacts):
 
-### Holdout Split Evaluation (6 Unseen Test Recordings: 235 Normal + 1,183 Fault Windows)
+<!-- CORRECTED_RESULTS_START -->
+See `results/comparisons/model_comparison_test.csv` for the complete six-model comparison and `results/corrected/experiment_manifest.json` for full provenance.
+<!-- CORRECTED_RESULTS_END -->
 
-| Model | Val 4-Cls Win F1 | Test 4-Cls Win Acc | Test 4-Cls Win F1 | Normal Win Prec / Rec | Fault-Only Win Acc | Fault-Only Win F1 | Faults -> Normal (Win) | Test 4-Cls Rec F1 | Fault-Only Rec F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`CNN1D`** | **1.0000** | **1.0000** | **1.0000** | **1.0000 / 1.0000** | **1.0000** | **1.0000** | **0** | **1.0000** | **1.0000** |
-| `CNN-LSTM` | 1.0000 | 1.0000 | 1.0000 | 1.0000 / 1.0000 | 1.0000 | 1.0000 | 0 | 1.0000 | 1.0000 |
-| `GRU` | 0.9989 | 0.9993 | 0.9992 | 1.0000 / 1.0000 | 0.9992 | 0.9989 | 0 | 1.0000 | 1.0000 |
-| `LSTM` | 0.9966 | 0.9993 | 0.9992 | 1.0000 / 1.0000 | 0.9992 | 0.9989 | 0 | 1.0000 | 1.0000 |
-| `ANN` | 0.9979 | 0.9894 | 0.9890 | 1.0000 / 1.0000 | 0.9873 | 0.9853 | 0 | 1.0000 | 1.0000 |
-| `RNN` | 0.9984 | 0.8752 | 0.8727 | 0.5949 / 1.0000 | 0.8504 | 0.9150 | 160 | 0.8333 | 0.8889 |
-
-### 4-Fold StratifiedGroupKFold CV (All 40 Recordings Out-of-Fold: 824 Normal + 8,522 Fault Windows)
-
-| Model | CV 4-Cls Win F1 (Mean ± Std) | OOF 4-Cls Win Acc | OOF Normal Win Prec / Rec | OOF Fault-Only Win Acc | OOF Fault-Only Win F1 | Faults -> Normal (Win) | OOF 4-Cls Rec F1 | OOF Fault-Only Rec F1 |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **`CNN1D`** | **0.9990 ± 0.0015** | **0.9988** | **1.0000 / 1.0000** | **0.9987** | **0.9987** | **0** | **1.0000** | **1.0000** |
-| `LSTM` | 0.9952 ± 0.0074 | 0.9941 | 1.0000 / 1.0000 | 0.9935 | 0.9935 | 0 | 1.0000 | 1.0000 |
-| `CNN-LSTM` | 0.9838 ± 0.0280 | 0.9803 | 1.0000 / 1.0000 | 0.9784 | 0.9784 | 0 | 1.0000 | 1.0000 |
-| `GRU` | 0.9778 ± 0.0358 | 0.9823 | 0.8803 / 1.0000 | 0.9806 | 0.9871 | 112 | 1.0000 | 1.0000 |
-| `ANN` | 0.9482 ± 0.0582 | 0.9525 | 0.9104 / 0.9745 | 0.9504 | 0.9549 | 79 | 0.9791 | 0.9722 |
-| `RNN` | 0.8592 ± 0.1151 | 0.8518 | 0.8443 / 1.0000 | 0.8375 | 0.8441 | 152 | 0.8565 | 0.8457 |
-
-**Selected Best Model:** `CNN1D` (48,660 parameters, exported as `models/final/best_model.pt` and `models/final/best_model_info.json`) — tied for highest validation Macro-F1 (`1.0000`), requires fewer parameters than `CNN-LSTM`, achieves the highest and lowest-variance 4-fold CV Macro-F1 (`0.9990 ± 0.0015`), and commits **0** fault-to-Normal or Normal-to-fault errors at both window and recording levels on CV out-of-fold recordings.
+**Selection rule:** protocol and imbalance strategy are frozen on selection-pool validation ablations; the single final model is selected on 2-fold condition-grouped selection-pool CV out-of-fold recording-level Macro-F1 (3-seed mean, complexity tie-break), **never** on the untouched 0.021" holdout. The archived leaky baseline is documented separately in `results/baseline_archive/`.
 
 ## 7. Installation & Windows PowerShell Execution Commands
 
 ```powershell
-# 1. Verify Python environment (reusing existing Python 3.13 environment)
+# 1. Verify Python environment
 python --version
 pip install -r requirements.txt
 
-# 2. Prepare data (validate 40 MAT files, preprocess, split, window) & build ANN features
-python main.py prepare
-python main.py features
+# 2. Prepare data (validate 40 MAT files, resample/split/window) & build ANN features
+python -m scripts.prepare_data
+python -m scripts.build_features
 
-# 3. Train, evaluate, and compare all six models
-python main.py train --epochs 20 --batch-size 64
-python main.py evaluate
-python main.py compare
+# 3. Full corrected experiment suite: split assignments -> ablations -> validation-only decision ->
+#    2-fold selection-pool CV (3 seeds) -> selection validation summary -> freeze architecture ->
+#    single untouched-holdout evaluation -> active artifact assembly
+python -m scripts.run_corrected_pipeline --stage all
 
-# Optional: Run 4-fold StratifiedGroupKFold cross-validation
-python main.py train --cv --cv-epochs 12 --batch-size 64
+# Individual stages (all training units run in isolated subprocesses with strict result checks):
+python -m scripts.run_corrected_pipeline --stage ablations
+python -m scripts.run_corrected_pipeline --stage decide
+python -m scripts.run_corrected_pipeline --stage cv
+python -m scripts.run_corrected_pipeline --stage selection
+python -m scripts.run_corrected_pipeline --stage choose
+python -m scripts.run_corrected_pipeline --stage holdout
+python -m scripts.run_corrected_pipeline --stage assemble
 
 # 4. Run full automated test suite (unit, leakage, e2e, Streamlit AppTest)
-pytest -v
+python -m pytest -q
 
 # 5. Launch Streamlit application
 streamlit run app/app.py
@@ -165,18 +146,19 @@ streamlit run app/app.py
 
 ## 8. Streamlit Application Features
 
-1. **Home / Dashboard:** Project overview, class descriptions, dataset summary, and saved benchmark snapshot.
-2. **Dataset Explorer:** Class distribution, channel/sampling-rate audit, recording metadata filters, and split assignments.
-3. **Signal Analysis:** Interactive time-domain segment zoom, Welch PSD plots, and vibration statistics (`RMS`, `Peak`, `Kurtosis`, `Crest Factor`).
-4. **Bearing Diagnosis:** Live inference using any trained checkpoint on existing CWRU recordings or uploaded `.mat`, `.npy`, and `.csv` signals with exact 12 kHz resampling and train-fitted z-score preprocessing.
-5. **Model Performance:** Saved holdout comparison tables, 4-fold CV metrics, classification reports, confusion matrices, and learning curves.
-6. **About Project:** Full methodology, six architectures, and documented limitations.
+1. **Home / Dashboard:** project overview, class descriptions, dataset summary, and corrected benchmark snapshot.
+2. **Dataset Explorer:** class distribution, channel/sampling-rate audit, recording metadata filters, and condition-grouped split assignments.
+3. **Signal Analysis:** interactive time-domain segment zoom, Welch PSD plots, and vibration statistics (`RMS`, `Peak`, `Kurtosis`, `Crest Factor`).
+4. **Bearing Diagnosis:** strictly checkpoint-driven live inference on existing CWRU recordings or uploaded `.mat`, `.npy`, `.csv` signals (sampling rate, protocol, normalization statistics, window size/stride, and ANN feature scaler all read from the frozen final checkpoint; missing metadata fails explicitly instead of falling back to global config). The displayed score is the selected class's mean softmax probability, not a calibrated confidence.
+5. **Model Performance:** recording-primary six-model selection-pool CV table with bootstrap CIs, controlled ablation diagnostics, plus single frozen-model holdout metrics, classification report, confusion matrices, and learning curves.
+6. **About Project:** corrected leakage-control methodology, six architectures, and documented limitations.
 
 ## 9. Known Limitations
 
-- **Limited Normal Recordings:** Only 4 Normal recordings exist (`97`–`100`), so holdout splits have 1 Normal recording in Validation and 1 in Test; recording-level 4-fold CV should always be consulted alongside holdout numbers.
-- **Controlled Laboratory Data:** CWRU seeded-fault test-rig vibration signals differ from variable-speed, noisy field industrial machinery.
-- **CPU Execution:** The active Python 3.13 interpreter uses `torch 2.14.1+cpu` (`cuda_available=False`), so all training/inference ran on CPU with automatic GPU detection and CPU fallback enabled.
+- **Single healthy bearing:** all 4 Normal recordings come from one healthy bearing at loads 0–3 HP with no fault diameter. Normal is grouped per recording so every fold is 4-class; "unseen condition" applies to fault conditions only.
+- **Small recording count:** 40 independent recordings in total and 13 in the untouched holdout; recording-level bootstrap CIs are wide and small differences between architectures are not statistically decisive.
+- **Amplitude shortcut:** CWRU Normal and fault recordings differ in raw amplitude; normalization/gain ablations and recording-level endpoints quantify and mitigate this, but laboratory SNR remains much higher than field machinery.
+- **Environment:** Python 3.13.5 with `torch 2.14.1+cu130` and `cuda_available=True` (NVIDIA T1200 Laptop GPU, 4 GB VRAM).
 
 ## 10. References
 

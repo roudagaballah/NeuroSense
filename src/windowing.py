@@ -10,6 +10,8 @@ import pandas as pd
 from config.params import (
     CLASS_NAMES,
     CLASS_TO_INDEX,
+    EVALUATION_OVERLAP,
+    NORMALIZATION_PROTOCOL,
     PROCESSED_DATA_DIR,
     TARGET_SAMPLING_RATE,
     WINDOWED_DATASET_DIR,
@@ -18,6 +20,7 @@ from config.params import (
     WINDOW_STRIDE,
 )
 from src.data.splitting import verify_no_recording_leakage
+from src.normalization import is_per_window_protocol, normalize_windows
 
 
 def generate_signal_windows(
@@ -50,6 +53,7 @@ def create_windows_for_split(
     split_name: str,
     window_size: int = WINDOW_SIZE,
     stride: int = WINDOW_STRIDE,
+    window_normalization: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, pd.DataFrame]:
     """Generate windows, integer labels, and traceable metadata for one split."""
     label_map = metadata_df.set_index("recording_id")["class_label"]
@@ -90,6 +94,8 @@ def create_windows_for_split(
         raise ValueError(f"No windows generated for split '{split_name}'.")
 
     X = np.concatenate(all_windows, axis=0).astype(np.float32)
+    if window_normalization:
+        X = normalize_windows(X)
     meta_df = pd.DataFrame(records)
     y = meta_df["class_id"].to_numpy(dtype=np.int64)
     return X, y, meta_df
@@ -139,11 +145,16 @@ def build_and_save_windowed_dataset(
     output_dir: Path | str = WINDOWED_DATASET_DIR,
     window_size: int = WINDOW_SIZE,
     overlap: float = WINDOW_OVERLAP,
+    evaluation_overlap: float = EVALUATION_OVERLAP,
 ) -> dict[str, Any]:
-    """Generate windowed train/val/test arrays from the preprocessing bundle and save."""
+    """Generate overlapping training windows and non-overlapping evaluation windows."""
     stride = int(round(window_size * (1.0 - overlap)))
+    eval_stride = int(round(window_size * (1.0 - evaluation_overlap)))
     with open(bundle_path, "rb") as f:
         bundle = pickle.load(f)
+
+    protocol = str(bundle.get("normalization_protocol", NORMALIZATION_PROTOCOL))
+    window_norm = is_per_window_protocol(protocol)
 
     X_train, y_train, meta_train = create_windows_for_split(
         bundle["normalized_train_signals"],
@@ -151,6 +162,7 @@ def build_and_save_windowed_dataset(
         "Train",
         window_size=window_size,
         stride=stride,
+        window_normalization=window_norm,
     )
     X_val, y_val, meta_val = create_windows_for_split(
         bundle["normalized_val_signals"],
@@ -158,6 +170,7 @@ def build_and_save_windowed_dataset(
         "Validation",
         window_size=window_size,
         stride=stride,
+        window_normalization=window_norm,
     )
     X_test, y_test, meta_test = create_windows_for_split(
         bundle["normalized_test_signals"],
@@ -165,6 +178,7 @@ def build_and_save_windowed_dataset(
         "Test",
         window_size=window_size,
         stride=stride,
+        window_normalization=window_norm,
     )
 
     verify_windowed_splits(
@@ -175,19 +189,47 @@ def build_and_save_windowed_dataset(
         stride=stride,
     )
 
+    # Non-overlapping evaluation windows (reporting uses these; training keeps overlap).
+    _, _, meta_val_eval = create_windows_for_split(
+        bundle["normalized_val_signals"],
+        bundle["val_metadata"],
+        "ValidationEval",
+        window_size=window_size,
+        stride=eval_stride,
+        window_normalization=window_norm,
+    )
+    _, _, meta_test_eval = create_windows_for_split(
+        bundle["normalized_test_signals"],
+        bundle["test_metadata"],
+        "TestEval",
+        window_size=window_size,
+        stride=eval_stride,
+        window_normalization=window_norm,
+    )
+    X_val_eval = np.stack([X_val[i] for i in _eval_indices(meta_val, eval_stride)])
+    y_val_eval = meta_val_eval["class_id"].to_numpy(dtype=np.int64)
+    X_test_eval = np.stack([X_test[i] for i in _eval_indices(meta_test, eval_stride)])
+    y_test_eval = meta_test_eval["class_id"].to_numpy(dtype=np.int64)
+
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    np.save(out_dir / "X_train.npy", X_train)
-    np.save(out_dir / "X_val.npy", X_val)
-    np.save(out_dir / "X_test.npy", X_test)
-    np.save(out_dir / "y_train.npy", y_train)
-    np.save(out_dir / "y_val.npy", y_val)
-    np.save(out_dir / "y_test.npy", y_test)
+    for name, arr in [
+        ("X_train", X_train), ("X_val", X_val), ("X_test", X_test),
+        ("y_train", y_train), ("y_val", y_val), ("y_test", y_test),
+        ("X_val_eval", X_val_eval), ("X_test_eval", X_test_eval),
+        ("y_val_eval", y_val_eval), ("y_test_eval", y_test_eval),
+    ]:
+        np.save(out_dir / f"{name}.npy", arr)
 
-    meta_train.to_csv(out_dir / "train_window_metadata.csv", index=False)
-    meta_val.to_csv(out_dir / "val_window_metadata.csv", index=False)
-    meta_test.to_csv(out_dir / "test_window_metadata.csv", index=False)
+    for name, df in [
+        ("train_window_metadata", meta_train),
+        ("val_window_metadata", meta_val),
+        ("test_window_metadata", meta_test),
+        ("val_eval_window_metadata", meta_val_eval),
+        ("test_eval_window_metadata", meta_test_eval),
+    ]:
+        df.to_csv(out_dir / f"{name}.csv", index=False)
 
     all_meta = pd.concat([meta_train, meta_val, meta_test], ignore_index=True)
     all_meta.to_csv(out_dir / "all_window_metadata.csv", index=False)
@@ -196,29 +238,46 @@ def build_and_save_windowed_dataset(
     save_json(
         {
             "sampling_rate": int(bundle.get("target_sampling_rate", TARGET_SAMPLING_RATE)),
+            "normalization_protocol": protocol,
+            "apply_filtering": bool(bundle.get("apply_filtering", False)),
             "window_size": int(window_size),
             "overlap": float(overlap),
             "stride": int(stride),
+            "evaluation_overlap": float(evaluation_overlap),
+            "evaluation_stride": int(eval_stride),
             "train_shape": list(X_train.shape),
             "val_shape": list(X_val.shape),
             "test_shape": list(X_test.shape),
+            "val_eval_shape": list(X_val_eval.shape),
+            "test_eval_shape": list(X_test_eval.shape),
             "output_dir": str(out_dir.resolve()),
         },
         out_dir / "windowing_config.json",
     )
 
     return {
-        "X_train": X_train,
-        "y_train": y_train,
-        "meta_train": meta_train,
-        "X_val": X_val,
-        "y_val": y_val,
-        "meta_val": meta_val,
-        "X_test": X_test,
-        "y_test": y_test,
-        "meta_test": meta_test,
+        "X_train": X_train, "y_train": y_train, "meta_train": meta_train,
+        "X_val": X_val, "y_val": y_val, "meta_val": meta_val,
+        "X_test": X_test, "y_test": y_test, "meta_test": meta_test,
+        "X_val_eval": X_val_eval, "y_val_eval": y_val_eval, "meta_val_eval": meta_val_eval,
+        "X_test_eval": X_test_eval, "y_test_eval": y_test_eval, "meta_test_eval": meta_test_eval,
         "output_dir": out_dir,
     }
+
+
+def _eval_indices(meta_overlap: pd.DataFrame, eval_stride: int) -> list[int]:
+    """Indices into overlapping per-recording windows matching non-overlapping starts."""
+    indices: list[int] = []
+    for rid, group in meta_overlap.groupby("recording_id", sort=True):
+        starts = group["start_sample"].to_numpy()
+        # Non-overlapping starts are multiples of eval_stride; pick the first
+        # overlapping window whose start_sample is an exact multiple of eval_stride
+        # and advances by exactly eval_stride (subset when eval_stride > stride).
+        selected = [int(group.index[i]) for i, s in enumerate(starts) if int(s) % eval_stride == 0]
+        if not selected:
+            raise ValueError(f"No evaluation windows for recording {rid}.")
+        indices.extend(selected)
+    return indices
 
 
 def load_windowed_dataset(
@@ -238,6 +297,13 @@ def load_windowed_dataset(
         result[f"X_{split}"] = X
         result[f"y_{split}"] = y
         result[f"meta_{split}"] = meta
+    for split in ("val", "test"):
+        x_path = d / f"X_{split}_eval.npy"
+        meta_path = d / f"{split}_eval_window_metadata.csv"
+        if x_path.exists() and meta_path.exists():
+            result[f"X_{split}_eval"] = np.load(x_path).astype(np.float32)
+            result[f"y_{split}_eval"] = np.load(d / f"y_{split}_eval.npy").astype(np.int64)
+            result[f"meta_{split}_eval"] = pd.read_csv(meta_path)
     return result
 
 

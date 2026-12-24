@@ -49,13 +49,13 @@ def render_home_page() -> None:
 
     meta = load_metadata_cached()
     ckpts = get_available_checkpoints()
-    comp_path = COMPARISONS_DIR / "model_comparison_test.csv"
+    comp_path = COMPARISONS_DIR / "model_comparison_selection_cv.csv"
 
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Original Recordings", f"{len(meta)}", "CWRU .mat files")
     c2.metric("Target Sample Rate", f"{TARGET_SAMPLING_RATE:,} Hz", "DE channel primary")
     c3.metric("Window Config", f"{WINDOW_SIZE} / {int(WINDOW_OVERLAP * 100)}%", f"Stride {WINDOW_STRIDE}")
-    c4.metric("Trained Models", f"{len(ckpts)} / 6", "Ready for inference" if ckpts else "Train models first")
+    c4.metric("Frozen Final Checkpoint", "READY" if ckpts else "MISSING", "Single selected model")
 
     st.subheader("Bearing Condition Classes (4-Class Diagnostic Scope)")
     cols = st.columns(4)
@@ -79,22 +79,22 @@ def render_home_page() -> None:
     with s1:
         st.markdown(
             """
-            - **Strict Recording-Level Splitting:** All windows from a physical bearing recording stay in a single split (Train / Val / Test or 4-fold StratifiedGroupKFold), preventing window-overlap data leakage.
+            - **Condition-Grouped Splitting:** All 4 loads of a `(fault type, diameter)` condition stay together in one split/fold, preventing same-diameter sibling leakage; the 0.021" diameter + Normal 100 is a single untouched holdout.
             - **Physically Consistent Resampling:** Normal 48 kHz recordings are anti-aliased and downsampled via polyphase filtering (`resample_poly`) to 12 kHz to match fault recordings.
-            - **Leakage-Free Normalization:** Z-score mean/std and ANN `StandardScaler` are fitted strictly on training recordings.
+            - **Leakage-Free Normalization:** Normalization statistics and ANN `StandardScaler` are fitted strictly on training recordings; evaluation windows are non-overlapping.
             """
         )
     with s2:
         st.markdown(
             """
             - **Six Custom PyTorch Models (From Scratch):** ANN, 1D-CNN, Simple RNN, LSTM, GRU, and Hybrid CNN-LSTM evaluated on identical splits.
-            - **Dual-Granularity Evaluation:** Reports both window-level and recording-level (mean-probability aggregation) Macro-F1 and Balanced Accuracy.
+            - **Recording-Primary Evaluation:** Recording-level Macro-F1 with 95% bootstrap CIs on independent physical recordings is authoritative; window-level scores and fault-only accuracy are diagnostic/supplementary.
             - **Live Diagnostic Inference:** Run trained checkpoints on existing recordings or uploaded `.mat`, `.npy`, and `.csv` vibration files.
             """
         )
 
     if comp_path.exists():
-        st.subheader("Saved Test Benchmark Snapshot")
+        st.subheader("Saved Selection-Pool CV Benchmark Snapshot (27 Recordings)")
         comp_df = pd.read_csv(comp_path)
         st.dataframe(comp_df, width="stretch", hide_index=True)
 
@@ -152,7 +152,7 @@ def render_dataset_explorer() -> None:
     filtered = meta[meta["class_label"].isin(selected_classes)]
     st.dataframe(filtered, width="stretch", hide_index=True)
 
-    splits_path = SPLITS_DIR / "holdout_splits.csv"
+    splits_path = SPLITS_DIR / "condition_group_holdout.csv"
     if splits_path.exists():
         st.markdown("**Recording-Level Holdout Split Assignment**")
         splits_df = pd.read_csv(splits_path)

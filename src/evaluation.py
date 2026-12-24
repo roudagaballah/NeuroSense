@@ -21,7 +21,13 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-from config.params import CLASS_NAMES, FIGURES_DIR, METRICS_DIR
+from config.params import (
+    CLASS_NAMES,
+    EVALUATION_CONFIG,
+    FIGURES_DIR,
+    METRICS_DIR,
+    RANDOM_SEED,
+)
 from src.utils.io import save_json
 
 FAULT_CLASS_NAMES = tuple(name for name in CLASS_NAMES if name != "Normal")
@@ -148,6 +154,9 @@ def compute_fault_only_metrics(
         raise ValueError("Cannot compute fault-only metrics: no fault samples present in y_true.")
 
     fault_to_normal = int(np.sum(y_pred_f == normal_idx)) if normal_idx is not None else 0
+    normal_to_fault = int(
+        np.sum((y_true_arr == normal_idx) & np.isin(y_pred_arr, fault_indices))
+    ) if normal_idx is not None else 0
 
     acc = float(accuracy_score(y_true_f, y_pred_f))
     prec_macro, rec_macro, f1_macro, _ = precision_recall_fscore_support(
@@ -171,13 +180,109 @@ def compute_fault_only_metrics(
         "evaluated_classes": fault_names,
         "excluded_ground_truth_class": "Normal",
         "num_fault_samples": int(len(y_true_f)),
+        "num_ground_truth_normal_excluded": int(np.sum(y_true_arr == normal_idx)) if normal_idx is not None else 0,
         "fault_misclassified_as_normal": fault_to_normal,
+        "normal_misclassified_as_fault": normal_to_fault,
         "accuracy": acc,
         "macro_precision": float(prec_macro),
         "macro_recall": float(rec_macro),
         "macro_f1": float(f1_macro),
         "per_class": per_class,
         "confusion_matrix": cm_fault.tolist(),
+    }
+
+
+def compute_detection_metrics(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    class_names: tuple[str, ...] = CLASS_NAMES,
+) -> dict[str, Any]:
+    """Compute healthy-vs-fault binary detection metrics (independent physical recordings)."""
+    y_true_arr = np.asarray(y_true, dtype=np.int64)
+    y_pred_arr = np.asarray(y_pred, dtype=np.int64)
+    normal_idx = class_names.index("Normal")
+    y_true_bin = (y_true_arr != normal_idx).astype(np.int64)  # 1 = Fault
+    y_pred_bin = (y_pred_arr != normal_idx).astype(np.int64)
+    p, r, f1, support = precision_recall_fscore_support(
+        y_true_bin, y_pred_bin, labels=[0, 1], average=None, zero_division=0
+    )
+    return {
+        "task": "Normal vs Fault binary detection",
+        "num_samples": int(len(y_true_bin)),
+        "num_normal": int(np.sum(y_true_bin == 0)),
+        "num_fault": int(np.sum(y_true_bin == 1)),
+        "accuracy": float(accuracy_score(y_true_bin, y_pred_bin)),
+        "balanced_accuracy": float(balanced_accuracy_score(y_true_bin, y_pred_bin)),
+        "normal_precision": float(p[0]),
+        "normal_recall": float(r[0]),
+        "fault_precision": float(p[1]),
+        "fault_recall": float(r[1]),
+        "fault_f1": float(f1[1]),
+        "normal_false_alarms": int(np.sum((y_true_bin == 0) & (y_pred_bin == 1))),
+        "missed_faults": int(np.sum((y_true_bin == 1) & (y_pred_bin == 0))),
+    }
+
+
+def bootstrap_recording_confidence_interval(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    metric: str = "macro_f1",
+    n_iterations: int = int(EVALUATION_CONFIG["bootstrap_iterations"]),
+    confidence_level: float = float(EVALUATION_CONFIG["confidence_level"]),
+    seed: int = RANDOM_SEED,
+    class_names: tuple[str, ...] = CLASS_NAMES,
+) -> dict[str, Any]:
+    """Bootstrap confidence interval resampling independent physical recordings."""
+    y_true_arr = np.asarray(y_true, dtype=np.int64)
+    y_pred_arr = np.asarray(y_pred, dtype=np.int64)
+    n = len(y_true_arr)
+    if n < 2:
+        raise ValueError("At least 2 recordings are required for bootstrap confidence intervals.")
+
+    k = len(class_names)
+    if metric not in ("macro_f1", "accuracy", "balanced_accuracy"):
+        raise ValueError(f"Unsupported bootstrap metric: {metric}")
+
+    def score_from_confusion(cm: np.ndarray) -> np.ndarray:
+        # cm has shape (B, k, k); rows = ground truth, columns = predictions.
+        tp = np.diagonal(cm, axis1=1, axis2=2).astype(np.float64)
+        row_sum = cm.sum(axis=2).astype(np.float64)
+        col_sum = cm.sum(axis=1).astype(np.float64)
+        recall = np.divide(tp, row_sum, out=np.zeros_like(tp), where=row_sum > 0)
+        precision = np.divide(tp, col_sum, out=np.zeros_like(tp), where=col_sum > 0)
+        denom = precision + recall
+        f1 = np.divide(2.0 * precision * recall, denom, out=np.zeros_like(tp), where=denom > 0)
+        if metric == "macro_f1":
+            return f1.mean(axis=1)
+        if metric == "balanced_accuracy":
+            return recall.mean(axis=1)
+        return tp.sum(axis=1) / float(n)
+
+    rng = np.random.default_rng(seed)
+    full_cm = confusion_matrix(y_true_arr, y_pred_arr, labels=list(range(k)))[None, :, :]
+    point = float(score_from_confusion(full_cm)[0])
+    idx = rng.integers(0, n, size=(int(n_iterations), n))
+    flat = (y_true_arr[idx] * k + y_pred_arr[idx]).ravel()
+    batch_offsets = np.repeat(np.arange(int(n_iterations)) * (k * k), n)
+    counts = np.bincount(flat + batch_offsets, minlength=int(n_iterations) * k * k)
+    cms = counts.reshape(int(n_iterations), k, k)
+    samples = score_from_confusion(cms)
+    alpha = (1.0 - confidence_level) / 2.0
+    lower = float(np.quantile(samples, alpha))
+    upper = float(np.quantile(samples, 1.0 - alpha))
+    return {
+        "metric": metric,
+        "point_estimate": point,
+        "ci_lower": lower,
+        "ci_upper": upper,
+        "confidence_level": confidence_level,
+        "n_recordings": int(n),
+        "n_bootstrap": int(n_iterations),
+        "small_sample_warning": (
+            f"Only {n} independent physical recordings; interval is very wide and "
+            "cannot establish strong statistical generalization."
+            if n < 20 else None
+        ),
     }
 
 
@@ -275,12 +380,33 @@ def evaluate_model_full(
     recording_fault_only = compute_fault_only_metrics(
         rec_true_idx, rec_pred_idx, class_names=class_names
     )
+    recording_detection = compute_detection_metrics(
+        rec_true_idx, rec_pred_idx, class_names=class_names
+    )
+    window_detection = compute_detection_metrics(
+        raw_out["labels"], raw_out["preds"], class_names=class_names
+    )
+    recording_metrics["num_recordings"] = int(len(rec_true_idx))
+    recording_metrics["num_windows"] = int(len(raw_out["labels"]))
+    recording_metrics["bootstrap"] = {
+        "macro_f1": bootstrap_recording_confidence_interval(
+            rec_true_idx, rec_pred_idx, metric="macro_f1", class_names=class_names
+        ),
+        "accuracy": bootstrap_recording_confidence_interval(
+            rec_true_idx, rec_pred_idx, metric="accuracy", class_names=class_names
+        ),
+        "balanced_accuracy": bootstrap_recording_confidence_interval(
+            rec_true_idx, rec_pred_idx, metric="balanced_accuracy", class_names=class_names
+        ),
+    }
 
     return {
         "window_level": window_metrics,
         "window_level_fault_only": window_fault_only,
+        "window_level_detection": window_detection,
         "recording_level": recording_metrics,
         "recording_level_fault_only": recording_fault_only,
+        "recording_level_detection": recording_detection,
         "inference_time_s": raw_out["inference_time_s"],
         "ms_per_window": raw_out["ms_per_window"],
         "probs": raw_out["probs"],
@@ -373,7 +499,11 @@ def save_evaluation_artifacts(
         "inference_time_s": eval_result["inference_time_s"],
         "ms_per_window": eval_result["ms_per_window"],
         "window_level": eval_result["window_level"],
+        "window_level_detection": eval_result.get("window_level_detection"),
+        "window_level_fault_only_supplementary": eval_result.get("window_level_fault_only"),
         "recording_level": eval_result["recording_level"],
+        "recording_level_detection": eval_result.get("recording_level_detection"),
+        "recording_level_fault_only_supplementary": eval_result.get("recording_level_fault_only"),
     }
     json_path = save_json(payload, m_dir / f"{model_name}_{split_label}_metrics.json")
 

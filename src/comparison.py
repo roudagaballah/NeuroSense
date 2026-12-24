@@ -52,6 +52,9 @@ def build_comparison_table(
         rec = metrics["recording_level"]
         val_win = val_metrics.get("window_level", {})
         val_rec = val_metrics.get("recording_level", {})
+        val_det = val_metrics.get("recording_level_detection", {})
+        det = metrics.get("recording_level_detection", {})
+        boot = rec.get("bootstrap", {}).get("macro_f1", {})
 
         rows.append({
             "model": name,
@@ -61,24 +64,37 @@ def build_comparison_table(
             "best_epoch": summary.get("best_epoch"),
             "training_time_s": round(float(summary.get("training_time_s", 0.0)), 2),
             "ms_per_window": round(float(metrics.get("ms_per_window", 0.0)), 4),
-            "val_win_accuracy": round(float(val_win.get("accuracy", 0.0)), 4),
             "val_win_macro_f1": round(float(val_win.get("macro_f1", 0.0)), 4),
             "val_rec_macro_f1": round(float(val_rec.get("macro_f1", 0.0)), 4),
+            "val_rec_balanced_accuracy": round(float(val_rec.get("balanced_accuracy", 0.0)), 4),
+            "val_detection_balanced_accuracy": round(float(val_det.get("balanced_accuracy", 0.0)), 4),
             f"{split_label}_win_accuracy": round(float(win["accuracy"]), 4),
             f"{split_label}_win_balanced_accuracy": round(float(win["balanced_accuracy"]), 4),
             f"{split_label}_win_macro_precision": round(float(win["macro_precision"]), 4),
             f"{split_label}_win_macro_recall": round(float(win["macro_recall"]), 4),
             f"{split_label}_win_macro_f1": round(float(win["macro_f1"]), 4),
+            f"{split_label}_win_normal_precision": round(float(win["per_class"]["Normal"]["precision"]), 4),
+            f"{split_label}_win_normal_recall": round(float(win["per_class"]["Normal"]["recall"]), 4),
             f"{split_label}_rec_accuracy": round(float(rec["accuracy"]), 4),
             f"{split_label}_rec_balanced_accuracy": round(float(rec["balanced_accuracy"]), 4),
             f"{split_label}_rec_macro_f1": round(float(rec["macro_f1"]), 4),
+            f"{split_label}_rec_macro_f1_ci_low": round(float(boot.get("ci_lower", float("nan"))), 4),
+            f"{split_label}_rec_macro_f1_ci_high": round(float(boot.get("ci_upper", float("nan"))), 4),
+            f"{split_label}_rec_normal_precision": round(float(rec["per_class"]["Normal"]["precision"]), 4),
+            f"{split_label}_rec_normal_recall": round(float(rec["per_class"]["Normal"]["recall"]), 4),
+            f"{split_label}_detection_balanced_accuracy": round(float(det.get("balanced_accuracy", 0.0)), 4),
+            f"{split_label}_normal_false_alarms": int(det.get("normal_false_alarms", 0)),
+            f"{split_label}_missed_faults": int(det.get("missed_faults", 0)),
+            f"{split_label}_num_recordings": int(rec.get("num_recordings", 0)),
+            f"{split_label}_num_windows": int(rec.get("num_windows", 0)),
         })
 
     df = pd.DataFrame(rows)
     if not df.empty:
+        # Display order matches the documented model-selection criterion exactly.
         df = df.sort_values(
-            by=["val_win_macro_f1", f"{split_label}_win_macro_f1"],
-            ascending=False,
+            by=["val_rec_macro_f1", "val_rec_balanced_accuracy", "val_win_macro_f1", "parameters"],
+            ascending=[False, False, False, True],
         ).reset_index(drop=True)
 
         out = Path(output_dir)
@@ -139,10 +155,10 @@ def select_and_export_best_model(
     if comparison_df.empty:
         return None
 
-    # Rank strictly by validation recording-level F1 then validation window-level F1
+    # Rank strictly by validation (never test) recording-level metrics, then size.
     ranked = comparison_df.sort_values(
-        by=["val_rec_macro_f1", "val_win_macro_f1", "parameters"],
-        ascending=[False, False, True],
+        by=["val_rec_macro_f1", "val_rec_balanced_accuracy", "val_win_macro_f1", "parameters"],
+        ascending=[False, False, False, True],
     ).reset_index(drop=True)
     winner = ranked.iloc[0].to_dict()
     best_name = str(winner["model"])
@@ -163,7 +179,11 @@ def select_and_export_best_model(
 
     selection_info = {
         "best_model": best_name,
-        "selection_criterion": "Highest validation recording-level Macro-F1, then validation window-level Macro-F1",
+        "selection_criterion": (
+            "Highest validation/out-of-fold recording-level Macro-F1, then validation "
+            "recording-level balanced accuracy, then validation window-level Macro-F1, "
+            "then fewest trainable parameters. Final untouched holdout test is NEVER used."
+        ),
         "metrics": winner,
     }
     save_json(selection_info, f_dir / "best_model_info.json")

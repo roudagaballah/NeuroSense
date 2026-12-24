@@ -62,15 +62,23 @@ class SignalAugmentor:
         noise_std: float = float(AUGMENTATION_CONFIG["noise_std"]),
         scale_range: tuple[float, float] = tuple(AUGMENTATION_CONFIG["scale_range"]),
         max_shift: int = int(AUGMENTATION_CONFIG["max_shift"]),
+        gain_range: tuple[float, float] | None = None,
+        use_gain_augmentation: bool = False,
     ) -> None:
         self.prob = prob
         self.noise_std = noise_std
         self.scale_range = scale_range
         self.max_shift = max_shift
+        self.gain_range = tuple(gain_range) if gain_range is not None else None
+        self.use_gain_augmentation = use_gain_augmentation
 
     def __call__(self, tensor: torch.Tensor) -> torch.Tensor:
-        if torch.rand(1).item() < self.prob:
-            tensor = scale_amplitude(tensor, self.scale_range)
+        if self.use_gain_augmentation and self.gain_range is not None:
+            if torch.rand(1).item() < self.prob:
+                tensor = scale_amplitude(tensor, self.gain_range)
+        else:
+            if torch.rand(1).item() < self.prob:
+                tensor = scale_amplitude(tensor, self.scale_range)
         if torch.rand(1).item() < self.prob:
             tensor = time_shift(tensor, self.max_shift)
         if torch.rand(1).item() < self.prob:

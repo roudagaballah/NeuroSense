@@ -1,0 +1,118 @@
+{
+  "holdout": {
+    "train_val_test_recording_overlap": 0,
+    "fault_condition_overlap": 0,
+    "class_representation": {
+      "test": {
+        "Normal": 1,
+        "Inner_Race": 4,
+        "Ball": 4,
+        "Outer_Race": 4
+      },
+      "train": {
+        "Normal": 1,
+        "Inner_Race": 4,
+        "Ball": 4,
+        "Outer_Race": 4
+      },
+      "val": {
+        "Normal": 2,
+        "Inner_Race": 4,
+        "Ball": 4,
+        "Outer_Race": 4
+      }
+    },
+    "test_recordings": [
+      100,
+      209,
+      210,
+      211,
+      212,
+      222,
+      223,
+      224,
+      225,
+      234,
+      235,
+      236,
+      237
+    ],
+    "train_recordings": [
+      97,
+      118,
+      119,
+      120,
+      121,
+      169,
+      170,
+      171,
+      172,
+      197,
+      198,
+      199,
+      200
+    ],
+    "val_recordings": [
+      98,
+      99,
+      105,
+      106,
+      107,
+      108,
+      130,
+      131,
+      132,
+      133,
+      185,
+      186,
+      187,
+      188
+    ]
+  },
+  "condition_cv": {
+    "folds": 2,
+    "class_representation": {
+      "0": {
+        "Normal": 2,
+        "Inner_Race": 4,
+        "Ball": 4,
+        "Outer_Race": 4
+      },
+      "1": {
+        "Normal": 1,
+        "Inner_Race": 4,
+        "Ball": 4,
+        "Outer_Race": 4
+      }
+    }
+  },
+  "leave_one_load_out": {
+    "folds": 4,
+    "class_representation": {
+      "0": {
+        "Normal": 1,
+        "Inner_Race": 3,
+        "Ball": 3,
+        "Outer_Race": 3
+      },
+      "1": {
+        "Normal": 1,
+        "Inner_Race": 3,
+        "Ball": 3,
+        "Outer_Race": 3
+      },
+      "2": {
+        "Normal": 1,
+        "Inner_Race": 3,
+        "Ball": 3,
+        "Outer_Race": 3
+      },
+      "3": {
+        "Normal": 1,
+        "Inner_Race": 3,
+        "Ball": 3,
+        "Outer_Race": 3
+      }
+    }
+  }
+}

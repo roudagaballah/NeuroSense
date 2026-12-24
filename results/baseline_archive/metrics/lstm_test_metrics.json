@@ -1,0 +1,212 @@
+{
+  "model_name": "lstm",
+  "split": "test",
+  "inference_time_s": 0.18282360000011977,
+  "ms_per_window": 0.12893060648809573,
+  "window_level": {
+    "accuracy": 0.9992947813822285,
+    "balanced_accuracy": 0.9994736842105263,
+    "macro_precision": 0.9989406779661016,
+    "macro_recall": 0.9994736842105263,
+    "macro_f1": 0.9992057792424254,
+    "weighted_f1": 0.9992951584631421,
+    "per_class": {
+      "Normal": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 235
+      },
+      "Inner_Race": {
+        "precision": 0.9957627118644068,
+        "recall": 1.0,
+        "f1_score": 0.9978768577494692,
+        "support": 235
+      },
+      "Ball": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 473
+      },
+      "Outer_Race": {
+        "precision": 1.0,
+        "recall": 0.9978947368421053,
+        "f1_score": 0.9989462592202318,
+        "support": 475
+      }
+    },
+    "confusion_matrix": [
+      [
+        235,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        235,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        473,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        474
+      ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n      Normal       1.00      1.00      1.00       235\n  Inner_Race       1.00      1.00      1.00       235\n        Ball       1.00      1.00      1.00       473\n  Outer_Race       1.00      1.00      1.00       475\n\n    accuracy                           1.00      1418\n   macro avg       1.00      1.00      1.00      1418\nweighted avg       1.00      1.00      1.00      1418\n",
+    "num_samples": 1418,
+    "loss": 0.005323908503945171
+  },
+  "recording_level": {
+    "accuracy": 1.0,
+    "balanced_accuracy": 1.0,
+    "macro_precision": 1.0,
+    "macro_recall": 1.0,
+    "macro_f1": 1.0,
+    "weighted_f1": 1.0,
+    "per_class": {
+      "Normal": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 1
+      },
+      "Inner_Race": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 1
+      },
+      "Ball": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 2
+      },
+      "Outer_Race": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0,
+        "support": 2
+      }
+    },
+    "confusion_matrix": [
+      [
+        1,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        1,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        2,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        2
+      ]
+    ],
+    "classification_report": "              precision    recall  f1-score   support\n\n      Normal       1.00      1.00      1.00         1\n  Inner_Race       1.00      1.00      1.00         1\n        Ball       1.00      1.00      1.00         2\n  Outer_Race       1.00      1.00      1.00         2\n\n    accuracy                           1.00         6\n   macro avg       1.00      1.00      1.00         6\nweighted avg       1.00      1.00      1.00         6\n",
+    "num_samples": 6,
+    "aggregation_method": "mean_probability",
+    "per_recording": [
+      {
+        "recording_id": 98,
+        "true_class": "Normal",
+        "predicted_class": "Normal",
+        "correct": true,
+        "num_windows": 235,
+        "confidence": 0.9999679504556859,
+        "window_agreement": 1.0,
+        "prob_Normal": 0.9999679504556859,
+        "prob_Inner_Race": 2.964004557299554e-06,
+        "prob_Ball": 1.9616432272162824e-05,
+        "prob_Outer_Race": 9.473975838540974e-06
+      },
+      {
+        "recording_id": 105,
+        "true_class": "Inner_Race",
+        "predicted_class": "Inner_Race",
+        "correct": true,
+        "num_windows": 235,
+        "confidence": 0.9999078367618804,
+        "window_agreement": 1.0,
+        "prob_Normal": 1.8037467667609429e-06,
+        "prob_Inner_Race": 0.9999078367618804,
+        "prob_Ball": 6.567293397157745e-06,
+        "prob_Outer_Race": 8.37815215221626e-05
+      },
+      {
+        "recording_id": 119,
+        "true_class": "Ball",
+        "predicted_class": "Ball",
+        "correct": true,
+        "num_windows": 236,
+        "confidence": 0.9999403900514214,
+        "window_agreement": 1.0,
+        "prob_Normal": 2.553724030703807e-06,
+        "prob_Inner_Race": 4.935635646596261e-05,
+        "prob_Ball": 0.9999403900514214,
+        "prob_Outer_Race": 7.688366125321255e-06
+      },
+      {
+        "recording_id": 133,
+        "true_class": "Outer_Race",
+        "predicted_class": "Outer_Race",
+        "correct": true,
+        "num_windows": 238,
+        "confidence": 0.9999360306924131,
+        "window_agreement": 1.0,
+        "prob_Normal": 5.175350276884182e-07,
+        "prob_Inner_Race": 6.332579936451639e-05,
+        "prob_Ball": 1.2131127167602038e-07,
+        "prob_Outer_Race": 0.9999360306924131
+      },
+      {
+        "recording_id": 222,
+        "true_class": "Ball",
+        "predicted_class": "Ball",
+        "correct": true,
+        "num_windows": 237,
+        "confidence": 0.9999381082470407,
+        "window_agreement": 1.0,
+        "prob_Normal": 6.40691651720841e-06,
+        "prob_Inner_Race": 3.9317168066114035e-05,
+        "prob_Ball": 0.9999381082470407,
+        "prob_Outer_Race": 1.6171418961361275e-05
+      },
+      {
+        "recording_id": 236,
+        "true_class": "Outer_Race",
+        "predicted_class": "Outer_Race",
+        "correct": true,
+        "num_windows": 237,
+        "confidence": 0.9957260823944183,
+        "window_agreement": 0.9957805907172996,
+        "prob_Normal": 4.992475038798224e-07,
+        "prob_Inner_Race": 0.0042732791828976715,
+        "prob_Ball": 1.3682457948822886e-07,
+        "prob_Outer_Race": 0.9957260823944183
+      }
+    ]
+  }
+}

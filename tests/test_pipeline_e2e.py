@@ -61,6 +61,13 @@ def test_training_checkpoint_evaluation_and_inference_roundtrip(tmp_path):
         model_name="cnn1d",
         epochs=2,
         checkpoint_dir=tmp_path,
+        extra_metadata={
+            "normalization_protocol": "global_zscore",
+            "normalization_mean": 0.0,
+            "normalization_std": 1.0,
+            "evaluation_stride": 1024,
+        },
+        device=torch.device("cpu"),
         verbose=False,
     )
     assert len(hist["train_loss"]) == 2
@@ -135,12 +142,18 @@ def test_final_best_model_checkpoint_matches_info():
     best_ckpt_path = params.FINAL_MODELS_DIR / "best_model.pt"
     if not best_info_path.exists() or not best_ckpt_path.exists():
         return
+    from src.inference import validate_checkpoint_metadata
+
     info = load_json(best_info_path)
-    ckpt, loaded = load_checkpoint(
-        best_ckpt_path,
-        model=build_model(info["best_model"], num_classes=len(CLASS_NAMES)),
-        device=torch.device("cpu"),
-    )
-    assert ckpt["model_name"] == info["best_model"] == "cnn1d"
-    out = loaded(torch.randn(2, 1, WINDOW_SIZE))
+    selected = info.get("selected_model", info.get("best_model"))
+    ckpt, _ = load_checkpoint(best_ckpt_path, device=torch.device("cpu"))
+    meta = validate_checkpoint_metadata(ckpt)
+    assert ckpt["model_name"] == selected
+    kwargs = dict(meta["model_config"])
+    kwargs["num_classes"] = len(CLASS_NAMES)
+    if selected == "ann":
+        kwargs["input_dim"] = len(meta["feature_names"])
+    model = build_model(selected, **kwargs)
+    _, loaded = load_checkpoint(best_ckpt_path, model=model, device=torch.device("cpu"))
+    out = loaded(torch.randn(2, 1, WINDOW_SIZE)) if selected != "ann" else loaded(torch.randn(2, len(meta["feature_names"])))
     assert out.shape == (2, len(CLASS_NAMES))

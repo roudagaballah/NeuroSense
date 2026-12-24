@@ -1,0 +1,5 @@
+model,seed,kind,epoch_budget,checkpoint,test_win_macro_f1,test_rec_macro_f1,test_rec_balanced_accuracy,test_detection_balanced_accuracy,test_normal_false_alarms,test_missed_faults,test_win_balanced_accuracy,test_rec_macro_f1_ci_low,test_rec_macro_f1_ci_high,test_num_recordings,test_num_windows
+gru,42,per_seed,3.0,results\corrected\checkpoints\final_gru_s42\final_gru_s42_best.pt,0.6645313430862678,0.6611111111111111,0.6875,1.0,0,0,,,,,
+gru,123,per_seed,1.0,results\corrected\checkpoints\final_gru_s123\final_gru_s123_best.pt,0.7637417404564762,0.8055555555555555,0.8125,1.0,0,0,,,,,
+gru,2024,per_seed,1.0,results\corrected\checkpoints\final_gru_s2024\final_gru_s2024_best.pt,0.7621169870969146,0.7222222222222222,0.75,1.0,0,0,,,,,
+gru,ensemble,final_holdout_once,,,0.7438782976380778,0.7222222222222222,0.75,1.0,0,0,0.7623080877920789,0.3,0.9142857142857144,13.0,1543.0

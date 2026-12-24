@@ -1,0 +1,22 @@
+{
+  "feature_names": [
+    "mean",
+    "std",
+    "var",
+    "rms",
+    "peak",
+    "ptp",
+    "skewness",
+    "kurtosis",
+    "crest_factor",
+    "shape_factor",
+    "impulse_factor",
+    "clearance_factor",
+    "spectral_energy",
+    "peak_freq",
+    "spectral_centroid",
+    "spectral_std",
+    "spectral_skew",
+    "spectral_kurt"
+  ]
+}

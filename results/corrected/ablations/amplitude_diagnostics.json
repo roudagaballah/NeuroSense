@@ -1,0 +1,66 @@
+{
+  "normalization_mean": 0.007965632128165749,
+  "normalization_std": 0.1410710242366706,
+  "protocols": {
+    "global_zscore": {
+      "train_normal_rms_max": 0.5309156179428101,
+      "train_fault_rms_min": 0.5850279331207275,
+      "val_amplitude_threshold": 0.5579717755317688,
+      "val_rms_only_auc": 1.0,
+      "val_rms_only_accuracy": 0.997,
+      "val_normal_rms_range": [
+        0.37674057483673096,
+        0.4734819233417511
+      ],
+      "val_fault_rms_range": [
+        0.522697389125824,
+        5.296369552612305
+      ]
+    },
+    "centered_global_zscore": {
+      "train_normal_rms_max": 0.530185878276825,
+      "train_fault_rms_min": 0.586419939994812,
+      "val_amplitude_threshold": 0.5583029091358185,
+      "val_rms_only_auc": 1.0,
+      "val_rms_only_accuracy": 0.997,
+      "val_normal_rms_range": [
+        0.3765551447868347,
+        0.4711119532585144
+      ],
+      "val_fault_rms_range": [
+        0.5254325866699219,
+        5.296640872955322
+      ]
+    },
+    "per_recording_zscore": {
+      "train_normal_rms_max": 1.055960774421692,
+      "train_fault_rms_min": 0.7589482069015503,
+      "val_amplitude_threshold": 0.9074544906616211,
+      "val_rms_only_auc": 0.4597,
+      "val_rms_only_accuracy": 0.7172,
+      "val_normal_rms_range": [
+        0.9379550814628601,
+        1.1012932062149048
+      ],
+      "val_fault_rms_range": [
+        0.48246297240257263,
+        2.2057321071624756
+      ]
+    },
+    "per_window_zscore": {
+      "train_normal_rms_max": 1.0,
+      "train_fault_rms_min": 0.9999999403953552,
+      "val_amplitude_threshold": 0.9999999701976776,
+      "val_rms_only_auc": 0.487,
+      "val_rms_only_accuracy": 0.775,
+      "val_normal_rms_range": [
+        0.9999999403953552,
+        1.0
+      ],
+      "val_fault_rms_range": [
+        0.9999999403953552,
+        1.0
+      ]
+    }
+  }
+}

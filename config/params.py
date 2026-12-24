@@ -78,6 +78,13 @@ LOAD_LEVELS_HP = (0, 1, 2, 3)
 EXPECTED_RECORDINGS = 40
 EXPECTED_RPM_VALUES = 38
 
+# A physical fault condition is (fault class, fault diameter), recorded at 4 loads.
+# Normal recordings (97-100) are one healthy bearing measured at 4 loads; they have
+# no fault diameter and are therefore handled as separate healthy-load groups so
+# that every training fold retains the Normal class (documented limitation).
+CONDITION_GROUP_COLUMNS = ("class_label", "fault_diameter")
+NORMAL_GROUP_MODE = "per_recording"
+
 # ==============================
 # Signal Preprocessing
 # ==============================
@@ -88,12 +95,30 @@ APPLY_FILTERING = False
 NORMALIZATION_METHOD = "zscore"
 NORMALIZATION_EPS = 1e-8
 
+# Controlled amplitude-shortcut protocols (Stage Three):
+#   global_zscore:              original baseline, train-only global mean/std
+#   per_recording_zscore:       zero-mean/unit-std within each recording (scale-invariant)
+#   per_window_zscore:          zero-mean/unit-std within each window (fully amplitude/DC-free)
+#   global_zscore_gain_aug:     global_zscore + realistic random training-only gain
+#   centered_global_zscore:     DC-centered signal + global_zscore (amplitude retained, DC removed)
+NORMALIZATION_PROTOCOL = "global_zscore"
+NORMALIZATION_PROTOCOLS = (
+    "global_zscore",
+    "per_recording_zscore",
+    "per_window_zscore",
+    "global_zscore_gain_aug",
+    "centered_global_zscore",
+)
+GAIN_AUGMENTATION_RANGE = (0.5, 2.0)  # +/- 6 dB sensor-gain variation, training only
+FEATURE_EXCLUDE_MEAN = False  # True removes DC-offset feature from ANN inputs
+
 # ==============================
 # Recording-Level Splitting
 # ==============================
 
 RANDOM_SEED = 42
 
+# Legacy in-distribution recording-ID random split counts (kept for baseline comparison only).
 SPLIT_COUNTS = {
     "Normal": {"train": 2, "val": 1, "test": 1},
     "Ball": {"train": 8, "val": 2, "test": 2},
@@ -101,7 +126,20 @@ SPLIT_COUNTS = {
     "Outer_Race": {"train": 9, "val": 1, "test": 2},
 }
 
-CV_N_SPLITS = 4
+# Corrected physical-condition grouping protocols:
+# 3-fold condition-grouped CV over all 40 recordings is retained ONLY as a
+# complementary diagnostic grouping, never for final model selection.
+CV_N_SPLITS = 3
+# Final untouched holdout: entire 0.021" fault diameter (3 conditions, 12 recordings)
+# plus one healthy-load recording, never used for training or model selection.
+HOLDOUT_FAULT_DIAMETER = 0.021
+HOLDOUT_NORMAL_RECORDING_ID = 100
+# Primary 2-fold condition-grouped CV strictly inside the 27-recording selection
+# pool (diameters 0.007 and 0.014); each outer fold withholds one unseen diameter
+# per fault class. This drives all architecture/protocol decisions.
+SELECTION_CV_N_SPLITS = 2
+# Leave-one-load-out folds (4 folds, complementary operating-load protocol).
+LOO_LOAD_FOLDS = 4
 
 # ==============================
 # Windowing Configuration
@@ -110,16 +148,18 @@ CV_N_SPLITS = 4
 WINDOW_SIZE = 1024
 WINDOW_OVERLAP = 0.50
 WINDOW_STRIDE = int(WINDOW_SIZE * (1.0 - WINDOW_OVERLAP))
+EVALUATION_OVERLAP = 0.0  # non-overlapping windows for evaluation (training keeps 0.50)
 
 # ==============================
 # Training-Only Augmentation
 # ==============================
 
 AUGMENTATION_CONFIG = {
-    "enabled": False,
+    "enabled": True,
     "prob": 0.5,
     "noise_std": 0.02,
     "scale_range": (0.9, 1.1),
+    "gain_range": GAIN_AUGMENTATION_RANGE,
     "max_shift": 64,
 }
 
@@ -209,17 +249,21 @@ MODEL_CONFIGS = {
 
 TRAINING_CONFIG = {
     "batch_size": 32,
-    "epochs": 30,
+    "epochs": 25,
     "learning_rate": 1e-3,
     "weight_decay": 1e-4,
     "early_stopping_patience": 8,
     "grad_clip_norm": 1.0,
     "use_class_weights": True,
+    "imbalance_strategy": "recording_balanced_sampler",  # none | class_weighted_loss | recording_balanced_sampler | recording_balanced_loss
     "scheduler_factor": 0.5,
     "scheduler_patience": 3,
+    "seeds": (42, 123, 2024),
 }
 
 EVALUATION_CONFIG = {
     "aggregation_method": "mean_probability",
     "average": "macro",
+    "bootstrap_iterations": 2000,
+    "confidence_level": 0.95,
 }

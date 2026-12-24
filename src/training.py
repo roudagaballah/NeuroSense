@@ -15,10 +15,13 @@ from config.params import (
     CHECKPOINTS_DIR,
     CLASS_NAMES,
     LOGS_DIR,
+    NORMALIZATION_PROTOCOL,
     RANDOM_SEED,
+    SIGNAL_CHANNEL,
     TARGET_SAMPLING_RATE,
     TRAINING_CONFIG,
     WINDOW_SIZE,
+    WINDOW_STRIDE,
 )
 from src.evaluation import compute_classification_metrics, predict_loader
 from src.utils.device import get_device
@@ -58,7 +61,12 @@ def save_checkpoint(
         "model_config": model.get_config() if hasattr(model, "get_config") else {},
         "class_names": list(CLASS_NAMES),
         "window_size": WINDOW_SIZE,
+        "window_stride": WINDOW_STRIDE,
         "target_sampling_rate": TARGET_SAMPLING_RATE,
+        "normalization_protocol": NORMALIZATION_PROTOCOL,
+        "apply_filtering": False,
+        "signal_channel": SIGNAL_CHANNEL,
+        "anti_alias_cutoff_hz": None,
     }
     if metadata:
         payload.update(metadata)
@@ -97,11 +105,21 @@ def train_model(
     scheduler_patience: int = int(TRAINING_CONFIG["scheduler_patience"]),
     checkpoint_dir: Path | str = CHECKPOINTS_DIR,
     extra_metadata: dict[str, Any] | None = None,
+    sample_weights: np.ndarray | torch.Tensor | None = None,
+    select_best: bool = True,
     seed: int = RANDOM_SEED,
     device: torch.device | None = None,
     verbose: bool = True,
 ) -> tuple[nn.Module, dict[str, list[float]], dict[str, Any]]:
-    """Train a PyTorch model using validation Macro-F1 for checkpoint selection."""
+    """Train a PyTorch model using inner-validation Macro-F1 for checkpoint selection.
+
+    ``sample_weights`` (if provided) implements per-window recording-balanced
+    weighted loss; it must never be combined with a weighted DataLoader sampler.
+    Reported validation loss is always unweighted for comparability.
+    When ``select_best=False``, training runs for exactly ``epochs`` and the final
+    epoch weights are saved (used for nested-CV fixed epoch budgets so an outer
+    evaluation partition is never consulted for checkpoint selection).
+    """
     set_seed(seed)
     target_device = device or get_device()
     logger = _build_logger(model_name, LOGS_DIR / f"{model_name}_train.log")
@@ -109,8 +127,10 @@ def train_model(
     try:
         model = model.to(target_device)
         criterion = nn.CrossEntropyLoss(
-            weight=class_weights.to(target_device) if class_weights is not None else None
+            weight=class_weights.to(target_device) if class_weights is not None else None,
+            reduction="none" if sample_weights is not None else "mean",
         )
+        eval_criterion = nn.CrossEntropyLoss()  # unweighted reported loss
     except RuntimeError as exc:
         if "out of memory" in str(exc).lower() and target_device.type == "cuda":
             logger.warning("CUDA OOM during setup; falling back to CPU.")
@@ -118,10 +138,17 @@ def train_model(
             target_device = torch.device("cpu")
             model = model.to(target_device)
             criterion = nn.CrossEntropyLoss(
-                weight=class_weights.to(target_device) if class_weights is not None else None
+                weight=class_weights.to(target_device) if class_weights is not None else None,
+                reduction="none" if sample_weights is not None else "mean",
             )
+            eval_criterion = nn.CrossEntropyLoss()
         else:
             raise
+
+    sw_tensor = (
+        torch.as_tensor(sample_weights, dtype=torch.float32, device=target_device)
+        if sample_weights is not None else None
+    )
 
     optimizer = torch.optim.Adam(
         model.parameters(), lr=learning_rate, weight_decay=weight_decay
@@ -153,12 +180,19 @@ def train_model(
         correct = 0
         total = 0
 
+        batch_offset = 0
         for xb, yb in train_loader:
             xb = xb.to(target_device)
             yb = yb.to(target_device)
             optimizer.zero_grad()
             logits = model(xb)
-            loss = criterion(logits, yb)
+            if sw_tensor is not None:
+                per_sample = criterion(logits, yb)
+                w = sw_tensor[batch_offset : batch_offset + len(yb)]
+                loss = (per_sample * w).sum() / w.sum().clamp_min(1e-8)
+                batch_offset += len(yb)
+            else:
+                loss = criterion(logits, yb)
             loss.backward()
             if grad_clip_norm > 0:
                 nn.utils.clip_grad_norm_(model.parameters(), grad_clip_norm)
@@ -171,7 +205,7 @@ def train_model(
         train_loss = running_loss / max(1, total)
         train_acc = correct / max(1, total)
 
-        val_out = predict_loader(model, val_loader, device=target_device, criterion=criterion)
+        val_out = predict_loader(model, val_loader, device=target_device, criterion=eval_criterion)
         val_metrics = compute_classification_metrics(val_out["labels"], val_out["preds"])
         val_loss = float(val_out["loss"])
         val_acc = float(val_metrics["accuracy"])
@@ -189,17 +223,23 @@ def train_model(
         history["val_balanced_acc"].append(val_bal_acc)
         history["lr"].append(current_lr)
 
-        improved = (val_f1 > best_f1 + 1e-5) or (
-            abs(val_f1 - best_f1) <= 1e-5 and val_loss < best_val_loss
-        )
-        if improved:
+        if select_best:
+            improved = (val_f1 > best_f1 + 1e-5) or (
+                abs(val_f1 - best_f1) <= 1e-5 and val_loss < best_val_loss
+            )
+            if improved:
+                best_f1 = val_f1
+                best_val_loss = val_loss
+                best_epoch = epoch
+                best_state = copy.deepcopy(model.state_dict())
+                no_improve = 0
+            else:
+                no_improve += 1
+        else:
             best_f1 = val_f1
             best_val_loss = val_loss
             best_epoch = epoch
-            best_state = copy.deepcopy(model.state_dict())
             no_improve = 0
-        else:
-            no_improve += 1
 
         if verbose:
             logger.info(
@@ -209,7 +249,7 @@ def train_model(
                 f"lr={current_lr:.2e}"
             )
 
-        if no_improve >= patience:
+        if select_best and no_improve >= patience:
             logger.info(f"[{model_name}] Early stopping triggered at epoch {epoch}.")
             break
 
@@ -224,9 +264,13 @@ def train_model(
         "best_epoch": best_epoch,
         "best_val_macro_f1": best_f1,
         "best_val_loss": best_val_loss,
+        "final_train_loss": history["train_loss"][-1],
+        "final_val_loss": history["val_loss"][-1],
+        "final_val_macro_f1": history["val_f1"][-1],
         "epochs_run": len(history["train_loss"]),
         "training_time_s": train_time_s,
         "trainable_params": trainable_params,
+        "model_config": model.get_config() if hasattr(model, "get_config") else {},
         "device": str(target_device),
         "seed": seed,
     }
