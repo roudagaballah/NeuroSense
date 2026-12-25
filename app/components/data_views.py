@@ -218,7 +218,7 @@ def render_signal_analysis() -> None:
     with p1:
         t_axis = np.arange(start_idx, start_idx + len(segment)) / fs
         fig, ax = plt.subplots(figsize=(6.2, 3.8))
-        ax.plot(t_axis, segment, linewidth=0.75, color="#1d4ed8")
+        ax.plot(t_axis, segment, linewidth=0.75, color="#7257D6")
         ax.set_title(f"Time-Domain Waveform (Rec {rec_id}, {channel})")
         ax.set_xlabel("Time (s)")
         ax.set_ylabel("Acceleration")
@@ -230,7 +230,7 @@ def render_signal_analysis() -> None:
     with p2:
         freqs, psd = welch(segment, fs=fs, nperseg=min(1024, len(segment)))
         fig, ax = plt.subplots(figsize=(6.2, 3.8))
-        ax.semilogy(freqs, psd + 1e-12, linewidth=0.9, color="#0f766e")
+        ax.semilogy(freqs, psd + 1e-12, linewidth=0.9, color="#2563EB")
         ax.set_title(f"Welch Power Spectral Density ({fs:,} Hz)")
         ax.set_xlabel("Frequency (Hz)")
         ax.set_ylabel("PSD")

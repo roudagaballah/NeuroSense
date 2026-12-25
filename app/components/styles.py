@@ -3,19 +3,19 @@
 import matplotlib.pyplot as plt
 import streamlit as st
 
-NAVY = "#172B46"
-NAVY_DARK = "#0F1E32"
-BEIGE = "#D8C5A5"
-CREAM = "#F5F1E8"
+NAVY = "#1B2437"
+NAVY_DARK = "#1B2437"
+BEIGE = "#9B87E0"
+CREAM = "#F8F8F5"
 WHITE = "#FFFFFF"
-GOLD = "#B99A68"
-TEAL = "#5B9B91"
-MUTED = "#5A6B7C"
+GOLD = "#9B87E0"
+TEAL = "#7257D6"
+MUTED = "#5B667A"
 
 CLASS_COLORS = {
     "Normal": "#4E9A79",
-    "Inner_Race": "#C98A4B",
-    "Ball": "#4A7FB5",
+    "Inner_Race": "#F59E0B",
+    "Ball": "#2563EB",
     "Outer_Race": "#B85D5D",
 }
 
@@ -35,212 +35,31 @@ CLASS_LABELS = {
 
 
 def apply_custom_styles() -> None:
-    """Apply the Navy Blue, Warm Beige, and Cream presentation theme."""
-    st.markdown(
-        f"""
-        <style>
-        :root {{
-            --ns-navy: {NAVY};
-            --ns-beige: {BEIGE};
-            --ns-cream: {CREAM};
-            --ns-white: {WHITE};
-            --ns-gold: {GOLD};
-            --ns-teal: {TEAL};
-        }}
-        [data-testid="stAppViewContainer"] {{
-            background: {CREAM};
-            color: {NAVY};
-        }}
-        [data-testid="stHeader"] {{
-            background: transparent;
-        }}
-        [data-testid="stSidebar"] {{
-            background: linear-gradient(180deg, {NAVY} 0%, {NAVY_DARK} 100%);
-            border-right: 2px solid {GOLD};
-        }}
-        [data-testid="stSidebar"] * {{
-            color: {CREAM} !important;
-        }}
-        [data-testid="stSidebar"] [data-testid="stRadio"] label {{
-            font-weight: 600;
-            padding: 0.45rem 0.6rem;
-            border-radius: 8px;
-        }}
-        [data-testid="stSidebar"] hr {{
-            border-color: {GOLD};
-            opacity: 0.45;
-        }}
-        .main .block-container {{
-            padding-top: 1.35rem;
-            padding-bottom: 2.5rem;
-            max-width: 1280px;
-        }}
-        h1, h2, h3, h4 {{
-            color: {NAVY};
-            font-family: "Segoe UI", "Helvetica Neue", sans-serif;
-        }}
-        .ns-hero {{
-            background: linear-gradient(125deg, {NAVY} 0%, #224169 62%, #2E587F 100%);
-            color: {CREAM};
-            padding: 1.5rem 1.9rem;
-            border-radius: 16px;
-            border-left: 6px solid {GOLD};
-            margin-bottom: 1.25rem;
-            box-shadow: 0 10px 26px rgba(23, 43, 70, 0.18);
-        }}
-        .ns-hero h1 {{
-            margin: 0 0 0.4rem 0;
-            font-size: 1.95rem;
-            font-weight: 700;
-            color: {WHITE};
-        }}
-        .ns-hero p {{
-            margin: 0;
-            font-size: 0.98rem;
-            color: {BEIGE};
-            line-height: 1.45;
-        }}
-        .ns-eyebrow {{
-            display: inline-block;
-            font-size: 0.72rem;
-            letter-spacing: 0.14em;
-            text-transform: uppercase;
-            font-weight: 700;
-            color: {GOLD};
-            margin-bottom: 0.45rem;
-        }}
-        .ns-card {{
-            background: {WHITE};
-            border: 1px solid {BEIGE};
-            border-radius: 13px;
-            padding: 1.05rem 1.2rem;
-            margin-bottom: 0.8rem;
-            box-shadow: 0 3px 12px rgba(23, 43, 70, 0.06);
-        }}
-        .ns-card h4 {{
-            margin: 0 0 0.35rem 0;
-            color: {NAVY};
-            font-size: 1rem;
-        }}
-        .ns-card p {{
-            margin: 0;
-            color: {MUTED};
-            font-size: 0.9rem;
-            line-height: 1.48;
-        }}
-        .ns-badge {{
-            display: inline-block;
-            padding: 0.25rem 0.7rem;
-            border-radius: 999px;
-            font-weight: 700;
-            font-size: 0.8rem;
-            color: {WHITE};
-            letter-spacing: 0.02em;
-        }}
-        .ns-status {{
-            display: inline-block;
-            padding: 0.35rem 0.85rem;
-            border-radius: 999px;
-            font-weight: 700;
-            font-size: 0.84rem;
-            border: 1px solid;
-        }}
-        .ns-status-ready {{
-            background: #E6F4EC;
-            color: #256B4E;
-            border-color: #A9D8BF;
-        }}
-        .ns-status-info {{
-            background: #EBF3F8;
-            color: {NAVY};
-            border-color: #B9D2E2;
-        }}
-        .ns-status-warn {{
-            background: #FAF1E1;
-            color: #8A5B1E;
-            border-color: {BEIGE};
-        }}
-        .ns-status-error {{
-            background: #FBECEC;
-            color: #9B3B3B;
-            border-color: #E5B3B3;
-        }}
-        .ns-caption {{
-            color: {MUTED};
-            font-size: 0.87rem;
-        }}
-        [data-testid="stMetric"] {{
-            background: {WHITE};
-            border: 1px solid {BEIGE};
-            border-radius: 11px;
-            padding: 0.65rem 0.85rem;
-            box-shadow: 0 2px 8px rgba(23, 43, 70, 0.05);
-        }}
-        [data-testid="stMetricLabel"] {{
-            color: {MUTED};
-            font-size: 0.78rem;
-        }}
-        [data-testid="stMetricValue"] {{
-            color: {NAVY};
-            font-weight: 700;
-        }}
-        .stButton > button {{
-            background: {NAVY};
-            color: {CREAM};
-            border: 1px solid {NAVY};
-            border-radius: 9px;
-            font-weight: 700;
-            padding: 0.5rem 1.1rem;
-            box-shadow: 0 3px 10px rgba(23, 43, 70, 0.16);
-        }}
-        .stButton > button:hover {{
-            background: {TEAL};
-            border-color: {TEAL};
-            color: {WHITE};
-        }}
-        .stButton > button[kind="primary"] {{
-            background: linear-gradient(135deg, {NAVY} 0%, {TEAL} 100%);
-            border: 1px solid {GOLD};
-            color: {WHITE};
-            font-size: 1.02rem;
-            padding: 0.65rem 1.3rem;
-        }}
-        .stButton > button[kind="primary"]:hover {{
-            background: linear-gradient(135deg, {TEAL} 0%, {NAVY} 100%);
-            color: {WHITE};
-        }}
-        .stTabs [data-baseweb="tab-list"] {{
-            gap: 0.6rem;
-            background: {CREAM};
-        }}
-        .stTabs [data-baseweb="tab"] {{
-            background: {WHITE};
-            color: {NAVY};
-            border: 1px solid {BEIGE};
-            border-radius: 9px;
-            font-weight: 600;
-            padding: 0.5rem 1.1rem;
-        }}
-        .stTabs [aria-selected="true"] {{
-            background: {NAVY} !important;
-            color: {CREAM} !important;
-            border-color: {GOLD} !important;
-        }}
-        [data-testid="stExpander"] {{
-            background: {WHITE};
-            border: 1px solid {BEIGE};
-            border-radius: 10px;
-        }}
-        [data-testid="stAlert"] {{
-            border-radius: 9px;
-        }}
-        hr {{
-            border-color: {BEIGE};
-        }}
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    """NeuroSense light theme with top navigation."""
+    st.markdown("""<style>
+:root{color-scheme:light;--ink:#0B1437;--blue:#1740E8;--violet:#6A1BD9;--teal:#00796B}
+[data-testid="stAppViewContainer"]{background:#F7F9FF;color:var(--ink)}
+[data-testid="stSidebar"],[data-testid="stSidebarCollapsedControl"],[data-testid="stHeader"]{display:none}
+.block-container{max-width:1240px;padding:1rem 2rem 3rem}
+h1,h2,h3{color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif;letter-spacing:-.02em}
+.st-key-topnav{background:#FFF;border-bottom:3px solid var(--blue);border-radius:12px;padding:.6rem 1rem;box-shadow:0 6px 20px #1740E81A;margin-bottom:1.2rem}
+.st-key-topnav button{border:0;background:transparent;color:var(--ink);font-weight:600;padding:.3rem .2rem;white-space:nowrap}
+.st-key-topnav button[kind="primary"]{background:var(--blue);color:#FFF}
+.brand{font:800 1.3rem "Segoe UI",sans-serif;color:var(--blue)}
+.stButton button,.stDownloadButton button{border-radius:8px;font-weight:700;transition:transform .15s,box-shadow .15s}
+.stButton button:hover{transform:translateY(-1px);box-shadow:0 6px 14px #1740E833}
+.hero{background:linear-gradient(135deg,#1740E8,#6A1BD9);border-radius:18px;padding:2.6rem 2.2rem;min-height:360px;margin-bottom:.6rem}
+.hero h1{color:#FFF;font-size:2.7rem;line-height:1.1;padding:0}.hero p{color:#FFF;font-size:1.08rem}
+.flow{display:flex;flex-wrap:wrap;gap:4px;margin:.5rem 0 1.5rem}
+.flow div{flex:1 1 180px;background:var(--blue);color:#FFF;padding:1rem 1.4rem;font-weight:700;clip-path:polygon(0 0,93% 0,100% 50%,93% 100%,0 100%)}
+.flow div:nth-child(2){background:#4330E0}.flow div:nth-child(3){background:var(--violet)}.flow div:nth-child(4){background:var(--teal)}
+.band{border-radius:14px;padding:1.4rem 1.8rem;color:#FFF;margin-bottom:1rem}.band b{font-size:2rem;display:block}
+[data-testid="stFileUploaderDropzone"]{background:#FFF;border:2px dashed var(--blue);border-radius:16px;padding:2.4rem}
+[data-testid="stMetric"]{border-left:4px solid var(--blue);padding:.2rem .8rem}
+.foot{border-top:1px solid #D5DBF0;margin-top:2.5rem;padding-top:.8rem;color:#465073;font-size:.85rem}
+.ns-hero h1{font-size:1.8rem}.ns-eyebrow{display:none}
+.ns-status{display:inline-block;padding:.3rem .8rem;border-radius:99px;border:1px solid;font-weight:700}
+</style>""", unsafe_allow_html=True)
 
 
 def render_hero(title: str, subtitle: str, eyebrow: str = "NEUROSENSE · BEARING HEALTH MONITORING") -> None:

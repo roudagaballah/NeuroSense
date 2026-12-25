@@ -46,68 +46,33 @@ if __name__ == "app":
 
 _ensure_package_import()
 
-from app.components.about_view import render_about_page
-from app.components.dataset_view import render_dataset_explorer_page
-from app.components.diagnosis_view import render_diagnosis_page
-from app.components.home_view import render_home_page
-from app.components.performance_view import render_performance_page
-from app.components.signal_analysis_view import render_signal_analysis_page
-from app.components.signal_state import (
-    NAV_KEY,
-    NAV_REQUEST_KEY,
-    get_active_signal,
-    load_checkpoint_info_cached,
-)
+from app.components import ns_pages as P
+from app.components.signal_state import NAV_KEY, NAV_REQUEST_KEY, request_page
 from app.components.styles import apply_custom_styles
 
-PAGES = {
-    "Home / Dashboard": ("◈", render_home_page),
-    "Signal Upload & Diagnosis": ("▶", render_diagnosis_page),
-    "Signal Analysis": ("∿", render_signal_analysis_page),
-    "Dataset Explorer": ("▦", render_dataset_explorer_page),
-    "Model Performance": ("◉", render_performance_page),
-    "About Project": ("ⓘ", render_about_page),
-}
+PAGES = {"Home": P.home, "Upload signal": P.upload, "Signal visualization": P.signal,
+         "Diagnosis": P.diagnosis, "Model comparison": P.comparison,
+         "Performance": P.performance, "Reports": P.reports}
 
 
 def main() -> None:
-    st.set_page_config(
-        page_title="NeuroSense | Bearing Fault Diagnosis",
-        page_icon="⚙️",
-        layout="wide",
-        initial_sidebar_state="expanded",
-    )
+    st.set_page_config(page_title="NeuroSense", page_icon="⚙️", layout="wide")
     apply_custom_styles()
+    pending = st.session_state.pop(NAV_REQUEST_KEY, None)
+    if pending in PAGES:
+        st.session_state[NAV_KEY] = pending
+    current = st.session_state.setdefault(NAV_KEY, "Home")
+    with st.container(key="topnav"):
+        cols = st.columns([1.6, 1, 1, 1, 1.2, 1.1, 1.2, 1.1], vertical_alignment="center")
+        cols[0].markdown('<span class="brand">◎ NeuroSense</span>', unsafe_allow_html=True)
+        for col, (name, label) in zip(cols[1:], zip(PAGES, LABELS)):
+            col.button(label, key=f"nav_{label}", on_click=request_page, args=(name,),
+                       type="primary" if name == current else "secondary", width="stretch")
+    PAGES[current]()
+    st.markdown('<div class="foot">NeuroSense bearing fault diagnosis. Decision support only; confirm findings by physical inspection.</div>', unsafe_allow_html=True)
 
-    st.sidebar.markdown(
-        '<div style="font-size:1.45rem;font-weight:700;color:#F5F1E8;letter-spacing:0.04em;">◈ NeuroSense</div>'
-        '<div style="font-size:0.82rem;color:#D8C5A5;margin-top:0.15rem;">Intelligent Bearing Fault Diagnosis</div>',
-        unsafe_allow_html=True,
-    )
-    st.sidebar.divider()
-    pending_page = st.session_state.pop(NAV_REQUEST_KEY, None)
-    if pending_page in PAGES:
-        st.session_state[NAV_KEY] = pending_page
-    page = st.sidebar.radio(
-        "Navigation",
-        options=list(PAGES.keys()),
-        format_func=lambda p: f"{PAGES[p][0]}  {p}",
-        key=NAV_KEY,
-    )
-    st.sidebar.divider()
-    ckpt = load_checkpoint_info_cached()
-    st.sidebar.caption(
-        f"Model: {ckpt['meta']['model_name'].upper() if ckpt['available'] else 'MISSING'} · "
-        f"Dataset: CWRU (40 MAT files) · 12 kHz DE"
-    )
-    active = get_active_signal()
-    if active is not None:
-        st.sidebar.caption(f"Active signal: {active['label']} ({active['sampling_rate']:,} Hz)")
-    else:
-        st.sidebar.caption("Active signal: none selected")
 
-    PAGES[page][1]()
-
+LABELS = ["Home", "Upload", "Signal", "Diagnosis", "Models", "Evaluation", "Reports"]
 
 if __name__ == "__main__":
     main()

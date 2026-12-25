@@ -8,25 +8,20 @@ from streamlit.testing.v1 import AppTest
 
 APP_ENTRYPOINT = Path(__file__).resolve().parents[1] / "app" / "app.py"
 
+LABELS = ["Home", "Upload", "Signal", "Diagnosis", "Models", "Evaluation", "Reports"]
+
 
 def test_streamlit_app_renders_all_pages_and_diagnosis():
     at = AppTest.from_file(APP_ENTRYPOINT, default_timeout=30)
     at.run()
     assert not at.exception
 
-    pages = [
-        "Home / Dashboard",
-        "Signal Upload & Diagnosis",
-        "Signal Analysis",
-        "Dataset Explorer",
-        "Model Performance",
-        "About Project",
-    ]
+    pages = ["Home", "Upload signal", "Signal visualization", "Diagnosis", "Model comparison", "Performance", "Reports"]
     for page in pages:
-        at.sidebar.radio[0].set_value(page).run()
+        next(b for b in at.button if b.key == "nav_" + LABELS[pages.index(page)]).click().run()
         assert not at.exception, f"Exception on page '{page}': {at.exception}"
 
-    at.sidebar.radio[0].set_value("Signal Upload & Diagnosis").run()
+    next(b for b in at.button if b.key == "nav_Upload").click().run()
     load_btn = next(b for b in at.button if b.key == "ns_load_cwru")
     load_btn.click().run()
     assert not at.exception, f"Exception loading CWRU recording: {at.exception}"
@@ -35,7 +30,7 @@ def test_streamlit_app_renders_all_pages_and_diagnosis():
     run_btn.click().run()
     assert not at.exception, f"Exception running diagnosis: {at.exception}"
     labels = [m.label for m in at.metric]
-    assert "Model" in labels and "Processed Windows" in labels and "Mean Softmax Score" in labels
+    assert any("Class scores" == h.value for h in at.subheader), labels
 
 
 def test_streamlit_entrypoint_survives_shadowed_sys_path():

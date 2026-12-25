@@ -104,7 +104,7 @@ def render_dataset_explorer_page() -> None:
                     state["sampling_rate"],
                     title=f"Recording {rid} — Raw DE Waveform",
                     source=f"CWRU Recording {rid} · {state['true_class']}",
-                    color=color or "#5B9B91",
+                    color=color or "#7257D6",
                 )
             with w2:
                 plot_spectrum(
